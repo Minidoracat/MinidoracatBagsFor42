@@ -1,5 +1,5 @@
--- B42PackMule（Workshop 3540903327，1.2.0）相容：它在 OnInitGlobalModData 依沙盒選項把原版行李袋、高爾夫球袋、布槍套、
--- 吊帶包、漁具籃改穿它的額外位置（NewParams_Mule.lua:34-61、315-385，BodyLocation 與 CanBeEquipped 都設），
+-- B42PackMule（Workshop 3540903327，1.2.0）相容：它在 OnInitGlobalModData 依沙盒選項把原版行李袋、高爾夫球袋、布製槍箱、
+-- 斜背包、漁具籃改穿它的額外位置（NewParams_Mule.lua:35-65、315-385，BodyLocation 與 CanBeEquipped 都設），
 -- 可以和背包同時背；強化版是本 MOD 的物品，它不改，升級後就失去那個位置（使用者 2026-12-07 決定強化版要跟）。
 -- 讀原版代表款被改成什麼，不照抄它的選項與清單：它改清單、選項名稱或兩個選項的覆寫順序都會自動跟上。
 -- 這 5 款原版腳本只寫 CanBeEquipped，讀得到 BodyLocation 就是別的 MOD 改的；腳本的 CanBeEquipped
