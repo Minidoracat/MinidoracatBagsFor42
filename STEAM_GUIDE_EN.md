@@ -465,6 +465,17 @@ On the "Tactical Bags" page of the sandbox settings. On a dedicated server, they
 [list]
 [*] Yes: one normal satchel plus one reinforced satchel, which sits on the other side. Two reinforced satchels do not work together.
 [/list]
+[h3]My bag panel shows a capacity other than 49 (for example 63 or 34). Why?[/h3]
+[list]
+[*] That is a vanilla trait, not this mod: Organized multiplies the capacity of bags and other containers by 1.3, so a fully upgraded 49 becomes 63, and the bag really holds 63. Disorganized multiplies it by 0.7, so 49 becomes 34.
+[*] The tooltip when you hover over the bag shows at most 49; the number at the top right of the bag panel is what the bag really holds.
+[/list]
+[h3]Does it work with B42PackMule?[/h3]
+[list]
+[*] Yes. When B42PackMule's sandbox options "Slot: Duffel Bag", "Slot: Cloth Gun Case", "Satchel: Sling" or "Satchel: Cloth Gun Case" are on, vanilla duffel bags, golf bags, cloth gun cases, sling bags and fishing baskets go to its extra slots, and their reinforced versions go to the same slots after upgrading. Which bags you can wear together follows B42PackMule's rules; for example, with "Slot: Duffel Bag" on you can wear a backpack and a duffel bag at the same time.
+[*] A reinforced bag such as a duffel bag that you were already wearing on your back before this version moves to the new slot after you take it off and put it on again.
+[*] For the blowtorch not fitting this mod's side strap, see "Known Limitations".
+[/list]
 [h3]A full bag on the floor won't let me pick it up. What now?[/h3]
 [list]
 [*] Right-click it and choose "Wear (with contents)". You put it on directly without emptying it first.

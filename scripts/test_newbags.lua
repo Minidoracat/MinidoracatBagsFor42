@@ -38,6 +38,7 @@ local F = {
     SHAPES = "scripts/theme_shapes.json",
     REG = MEDIA .. "registries.lua",
     BODYLOC = MEDIA .. "lua/shared/MDB_BodyLocations.lua",
+    MULE = MEDIA .. "lua/shared/MDB_PackMule.lua",
     GEN = "scripts/gen_reinforced.py",
     VARIANT_XML = MEDIA .. "clothing/clothingItems/MDB_MedicHipPouchFront_Olive.xml",
 }
@@ -297,7 +298,7 @@ local function diag(line) if not quiet then rawPrint(line) end end
 local function loadLua(key) assert(load(readFile(F[key]), "@" .. F[key]))() end
 local function loadAll()
     resetEnv()
-    loadLua("FIL"); loadLua("UPG"); loadLua("LOOT"); loadLua("ZD")
+    loadLua("FIL"); loadLua("UPG"); loadLua("LOOT"); loadLua("ZD"); loadLua("MULE")
 end
 local function resolve(path)
     local v = _G
@@ -2204,6 +2205,64 @@ local function suite()
         and readFile(F.GEN):find('SATCHEL2 = "' .. SATCHEL2 .. '"', 1, true) ~= nil
         and readFile(F.REIN):find("CanBeEquipped = " .. SATCHEL2 .. ",", 1, true) ~= nil)
 
+    -- 8e. B42PackMule 相容：5 個形狀的強化版跟著原版代表款的位置（PackMule 在 OnInitGlobalModData 設 BodyLocation），
+    --     掛在之後的 OnLoadedMapZones；代表款沒被改就不動，側背包等其他形狀不跟
+    do   -- 自成區塊：suite() 的 local 已接近 Lua 的 200 個上限
+        check("PackMule: followPackMule is the one OnLoadedMapZones handler (runs after every mod's OnInitGlobalModData)",
+            #Events.OnLoadedMapZones.handlers == 1 and Events.OnLoadedMapZones.handlers[1] == MDB.followPackMule)
+        local realSM = getScriptManager
+        -- 回傳 ok、被 DoParam 的物品 → { 欄位 = 值 }；腳本裡沒有的全名回 nil（形狀打錯字會丟錯）
+        local function follow(locs)
+            local params = {}
+            getScriptManager = function()
+                return { getItem = function(_, ft)
+                    if not (SCRIPT_BLOCKS[ft] or VAN.items[ft]) then return nil end
+                    return {
+                        getBodyLocation = function()
+                            local id = locs[ft]
+                            return id and setmetatable({}, { __tostring = function() return id end }) or nil
+                        end,
+                        DoParam = function(_, p)
+                            local k, v = p:match("^(%w+) = (.+)$")
+                            params[ft] = params[ft] or {}
+                            params[ft][k] = v
+                        end,
+                    }
+                end }
+            end
+            local ok = pcall(MDB.followPackMule)
+            getScriptManager = realSM
+            return ok, params
+        end
+        -- 剛好這些形狀的兩個主題被改，而且 BodyLocation 與 CanBeEquipped 都是代表款的位置
+        local function onlyThese(params, want)
+            local n, expect = 0, {}
+            for shape, id in pairs(want) do
+                for _, t in ipairs(MDB.THEMES) do expect[MDB.themedId(shape, t)] = id end
+            end
+            for ft, p in pairs(params) do
+                n = n + 1
+                if p.BodyLocation ~= expect[ft] or p.CanBeEquipped ~= expect[ft] then return false end
+            end
+            local m = 0
+            for _ in pairs(expect) do m = m + 1 end
+            return n == m
+        end
+        local ok, p = follow({})
+        check("PackMule: no PackMule (or its options off) -> no reinforced script changed", ok and next(p) == nil)
+        ok, p = follow({ ["Base.Bag_DuffelBag"] = "mule:back_extra1", ["Base.Bag_GolfBag"] = "mule:back_extra3",
+            ["Base.Bag_RifleCaseCloth"] = "mule:back_extra2" })
+        check("PackMule: production options (Back1, Back2) -> reinforced duffel, golf bag, cloth gun case of both themes follow, nothing else",
+            ok and onlyThese(p, { Bag_DuffelBag = "mule:back_extra1", Bag_GolfBag = "mule:back_extra3",
+                Bag_RifleCaseCloth = "mule:back_extra2" }))
+        ok, p = follow({ ["Base.Bag_SheetSlingBag"] = "mule:sling", ["Base.Bag_FishingBasket"] = "mule:sling" })
+        check("PackMule: default option (Satchel1) -> reinforced sling bag and fishing basket follow to mule:sling",
+            ok and onlyThese(p, { Bag_SheetSlingBag = "mule:sling", Bag_FishingBasket = "mule:sling" }))
+        ok, p = follow({ ["Base.Bag_Satchel"] = "mule:sling", ["Base.Bag_ALICEpack"] = "mule:back_extra1" })
+        check("PackMule: other shapes moved by some mod (satchel, ALICE pack) -> reinforced ones keep their location",
+            ok and next(p) == nil)
+    end
+
     -- 9. 放入限制（原版物品的真實 tag 與分類）
     check("acceptFirstAid: bandage, disinfectant, pills accepted", MDB.acceptFirstAid(nil, vanillaItem("Base.Bandage"))
         and MDB.acceptFirstAid(nil, vanillaItem("Base.Disinfectant")) and MDB.acceptFirstAid(nil, vanillaItem("Base.Pills")))
@@ -2697,6 +2756,14 @@ if arg and arg[1] == "--mutants" then
         { name = "升級清單漏變體", file = "RECIPES", from = "MinidoracatBags.MedicHipPouchFront_Olive;", to = "" },
         { name = "變體名稱和原款不同", file = "I18N_ITEMS", from = '"MinidoracatBags.ToolBeltPouchBack_Navy": "S.T.A.R.S. Tool Belt Pouch"', to = '"MinidoracatBags.ToolBeltPouchBack_Navy": "S.T.A.R.S. Tool Belt Pouch (Back)"' },
         { name = "變體放進警局戰利品", file = "LOOT", from = '"CourierSatchel", 0.1, "ToolBeltPouch", 0.2 } },', to = '"CourierSatchel", 0.1, "ToolBeltPouch", 0.2, "ToolBeltPouchBack", 0.1 } },' },
+        { name = "PackMule：原版沒被改也改強化版", file = "MULE", from = "        if loc then\n", to = "        if true then\n" },
+        { name = "PackMule：沒設 CanBeEquipped", file = "MULE", from = '                s:DoParam("CanBeEquipped = " .. id)', to = "" },
+        { name = "PackMule：沒設 BodyLocation", file = "MULE", from = '                s:DoParam("BodyLocation = " .. id)\n', to = "" },
+        { name = "PackMule：只改一個主題", file = "MULE", from = "ipairs(MDB.THEMES)", to = "ipairs({ MDB.THEMES[1] })" },
+        { name = "PackMule：少一個形狀", file = "MULE", from = '"Bag_GolfBag", ', to = "" },
+        { name = "PackMule：側背包也跟", file = "MULE", from = 'MDB.PACKMULE_SHAPES = { "Bag_DuffelBag", ', to = 'MDB.PACKMULE_SHAPES = { "Bag_Satchel", "Bag_DuffelBag", ' },
+        { name = "PackMule：掛在 OnInitGlobalModData", file = "MULE", from = "Events.OnLoadedMapZones.Add", to = "Events.OnInitGlobalModData.Add" },
+        { name = "PackMule：沒掛事件", file = "MULE", from = "Events.OnLoadedMapZones.Add(MDB.followPackMule)", to = "" },
     }
     rawPrint("== 突變（每個都應至少讓一項 FAIL）")
     local survived = 0

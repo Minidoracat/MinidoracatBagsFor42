@@ -113,8 +113,9 @@ check(loadedCount >= 6, "載入 " .. loadedCount .. " 個 Lua 檔（列目錄失
 -- OnServerCommand／OnClientCommand：只在收到指令時跑（地上背包原地升階後的 floorTier、進場重算的 refreshBags／bagTier／bagName），第一行比對模組名稱，不是每幀。
 -- OnGameStart：每次進場一次；MP 客戶端在裡面掛一次 OnTick，第一個 tick 送出重算請求就拿掉（那時才送得出指令）。
 -- OnCreatePlayer：只處理開局後才加入的分割畫面玩家（第 1 位以上），每位加入時一次
+-- OnLoadedMapZones：每次開世界一次（B42PackMule 相容，強化版跟著原版代表款的穿戴位置）
 local ALLOWED = { "OnGameBoot", "OnPreDistributionMerge", "OnInitGlobalModData", "OnZombieDead", "OnFillInventoryObjectContextMenu",
-                  "OnServerCommand", "OnClientCommand", "OnGameStart", "OnCreatePlayer" }
+                  "OnServerCommand", "OnClientCommand", "OnGameStart", "OnCreatePlayer", "OnLoadedMapZones" }
 local allowed, seen = {}, {}
 for _, name in ipairs(ALLOWED) do allowed[name] = true end
 for _, r in ipairs(registered) do
@@ -128,7 +129,7 @@ for _, fn in ipairs({ "acceptLegacy", "acceptFirstAid", "acceptAmmo", "applyTier
                       "onTestUpgraded", "onUpgrade", "onTestTier1", "onTestTier2", "onTestTier3", "onServerCommand",
                       "refreshBag", "onClientCommand", "onGameStart", "onCreatePlayer",
                       "addLoot", "reapplyLoot", "onZombieDead", "warnDuplicates", "opt",
-                      "canWearFromFloor", "needsFloorWear", "onFillFloorWearMenu", "addSatchel2Location",
+                      "canWearFromFloor", "needsFloorWear", "onFillFloorWearMenu", "addSatchel2Location", "followPackMule",
                       "installAttach", "installAttachClient", "attachTransform", "eachAttachPose" }) do
     check(type(MDB[fn]) == "function", "MDB." .. fn .. " 存在")
 end
