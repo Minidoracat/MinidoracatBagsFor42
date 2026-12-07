@@ -19,7 +19,13 @@ MDB.PACKMULE_SHAPES = { "Bag_DuffelBag", "Bag_GolfBag", "Bag_RifleCaseCloth", "B
 MDB.PACKMULE_ATTACH_SHAPES = { "Bag_Schoolbag", "Bag_CrudeLeatherBag", "Bag_CraftedFramepack_Small",
     "Bag_CraftedFramepack_Large", "Bag_CraftedFramepack_Large2", "Bag_CraftedFramepack_Large3" }
 
--- 把腳本的掛點清單（Java ArrayList 或 nil）接到 list 後面，略過已有的
+-- 腳本 Item 沒有讀掛點清單的方法，只有實例有（InventoryItem.java:4047）：建一個實例讀，實例拿的就是腳本那份清單
+-- （Item.java:1844）。回 Java ArrayList 或 nil；開世界時每款建一次，不放進世界
+local function scriptAttach(ft)
+    return instanceItem(ft):getAttachmentsProvided()
+end
+
+-- 把掛點清單（Java ArrayList 或 nil）接到 list 後面，略過已有的
 local function addAttach(list, seen, provided)
     if not provided then return end
     for i = 0, provided:size() - 1 do
@@ -48,15 +54,15 @@ function MDB.followPackMule()
     for _, shape in ipairs(MDB.PACKMULE_ATTACH_SHAPES) do
         -- 代表款先接，順序照它（快捷列照這個順序排欄位）；同形狀其他款多出來的接在後面
         local union, useen = {}, {}
-        addAttach(union, useen, sm:getItem("Base." .. shape):getAttachmentsProvided())
+        addAttach(union, useen, scriptAttach("Base." .. shape))
         for ft, src in pairs(MDB.THEME_SOURCES) do
-            if src.shape == shape then addAttach(union, useen, sm:getItem(ft):getAttachmentsProvided()) end
+            if src.shape == shape then addAttach(union, useen, scriptAttach(ft)) end
         end
         local added
         for _, theme in ipairs(MDB.THEMES) do
             local s = sm:getItem(MDB.themedId(shape, theme))
             local list, seen = {}, {}
-            addAttach(list, seen, s:getAttachmentsProvided())
+            addAttach(list, seen, scriptAttach(MDB.themedId(shape, theme)))
             local n = #list
             for _, t in ipairs(union) do
                 if not seen[t] then

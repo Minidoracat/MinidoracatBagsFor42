@@ -2211,9 +2211,11 @@ local function suite()
     do   -- 自成區塊：suite() 的 local 已接近 Lua 的 200 個上限
         check("PackMule: followPackMule is the one OnLoadedMapZones handler (runs after every mod's OnInitGlobalModData)",
             #Events.OnLoadedMapZones.handlers == 1 and Events.OnLoadedMapZones.handlers[1] == MDB.followPackMule)
-        local realSM = getScriptManager
+        local realSM, realInstance = getScriptManager, instanceItem
         -- 回傳 ok、被 DoParam 的物品 → { 欄位 = 值 }；腳本裡沒有的全名回 nil（形狀打錯字會丟錯）
-        -- attach：全名 → 腳本的 AttachmentsProvided（「;」分隔，nil＝沒有）
+        -- attach：全名 → 原版或強化版的 AttachmentsProvided（「;」分隔，nil＝沒有）
+        -- 替身只放真的有的方法：腳本 Item 沒有 getAttachmentsProvided，只有實例有（InventoryItem.java:4047）；
+        -- 7478e6c 照著把它放在腳本上的替身寫，離線全過、實機開世界丟「Object tried to call nil」
         local function follow(locs, attach)
             local params = {}
             getScriptManager = function()
@@ -2224,13 +2226,6 @@ local function suite()
                             local id = locs[ft]
                             return id and setmetatable({}, { __tostring = function() return id end }) or nil
                         end,
-                        getAttachmentsProvided = function()   -- Java ArrayList
-                            local a = attach and attach[ft]
-                            if not a then return nil end
-                            local t = {}
-                            for x in a:gmatch("[^;]+") do t[#t + 1] = x end
-                            return { size = function() return #t end, get = function(_, i) return t[i + 1] end }
-                        end,
                         DoParam = function(_, p)
                             local k, v = p:match("^(%w+) = (.+)$")
                             params[ft] = params[ft] or {}
@@ -2239,8 +2234,19 @@ local function suite()
                     }
                 end }
             end
-            local ok = pcall(MDB.followPackMule)
-            getScriptManager = realSM
+            instanceItem = function(ft)
+                assert(SCRIPT_BLOCKS[ft] or VAN.items[ft], "instanceItem: unknown item " .. tostring(ft))
+                return { getAttachmentsProvided = function()   -- Java ArrayList
+                    local a = attach and attach[ft]
+                    if not a then return nil end
+                    local t = {}
+                    for x in a:gmatch("[^;]+") do t[#t + 1] = x end
+                    return { size = function() return #t end, get = function(_, i) return t[i + 1] end }
+                end }
+            end
+            local ok, err = pcall(MDB.followPackMule)
+            getScriptManager, instanceItem = realSM, realInstance
+            if not ok then diag("    followPackMule error: " .. tostring(err)) end
             return ok, params
         end
         -- 剛好這些形狀的兩個主題被改，而且 BodyLocation 與 CanBeEquipped 都是代表款的位置
@@ -2822,7 +2828,8 @@ if arg and arg[1] == "--mutants" then
         { name = "PackMule：掛在 OnInitGlobalModData", file = "MULE", from = "Events.OnLoadedMapZones.Add", to = "Events.OnInitGlobalModData.Add" },
         { name = "PackMule：沒掛事件", file = "MULE", from = "Events.OnLoadedMapZones.Add(MDB.followPackMule)", to = "" },
         { name = "PackMule 掛點：只看代表款", file = "MULE", from = "if src.shape == shape then", to = "if false then" },
-        { name = "PackMule 掛點：蓋掉強化版自己的", file = "MULE", from = "            addAttach(list, seen, s:getAttachmentsProvided())\n", to = "" },
+        { name = "PackMule 掛點：蓋掉強化版自己的", file = "MULE", from = "            addAttach(list, seen, scriptAttach(MDB.themedId(shape, theme)))\n", to = "" },
+        { name = "PackMule 掛點：從腳本讀掛點清單", file = "MULE", from = "return instanceItem(ft):getAttachmentsProvided()", to = "return getScriptManager():getItem(ft):getAttachmentsProvided()" },
         { name = "PackMule 掛點：登山包也跟", file = "MULE", from = '"Bag_CraftedFramepack_Large3" }', to = '"Bag_CraftedFramepack_Large3", "Bag_NormalHikingBag" }' },
         { name = "PackMule 掛點：少一個形狀", file = "MULE", from = '"Bag_Schoolbag", "Bag_CrudeLeatherBag", ', to = '"Bag_Schoolbag", ' },
         { name = "PackMule 掛點：只改一個主題", file = "MULE", from = "ipairs(MDB.THEMES) do\n            local s = sm:getItem(MDB.themedId(shape, theme))\n            local list",
