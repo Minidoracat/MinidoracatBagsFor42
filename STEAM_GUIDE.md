@@ -476,6 +476,7 @@ Bag Upgrade Plus（以下簡稱 BUP）已經從 Workshop 下架。本 MOD 接手
 [list]
 [*] 可以。B42PackMule 的沙盒選項「Slot: Duffel Bag」「Slot: Cloth Gun Case」「Satchel: Sling」「Satchel: Cloth Gun Case」（模組翻譯包（CatModLang）譯為「槽位: 行李袋」「槽位: 布製槍箱」「側背包: 武器背帶」「側背包: 布製槍箱」）開著時，原版行李袋、高爾夫球袋、布製槍箱、斜背包、漁具籃改穿它另外加的位置，升級後的強化版也跟著穿在同一個位置。哪幾件能同時背照 B42PackMule 的規則，例如開了「Slot: Duffel Bag」時，背包和行李袋可以一起背。
 [*] 這版以前就穿在背上的強化版行李袋這類背包，脫下再穿一次才會換到新位置。
+[*] 「Webbing: School Bag」「Webbing: Crude Bag」「Webbing: Framepack」（模組翻譯包譯為「織帶: 書包」「織帶: 簡易背包」「織帶: 框架背包」）開著時，對應的小型背包、小皮革背包和四種框架背包的強化版也有「左側織帶」「右側織帶」兩個快捷列掛點，可以掛刀和對講機；原本有的床捲掛點照留。登山包、大登山包、軍用背包的強化版已有本 MOD 的額外掛點，不另外加織帶。
 [*] 噴燈掛不上本 MOD 側邊束帶的情況見「已知限制」。
 [/list]
 [h3]地上的背包裝太滿撿不起來怎麼辦？[/h3]

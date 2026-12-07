@@ -8,9 +8,28 @@
 -- OnInitGlobalModData 之後（IsoWorld.java:2022 → :2078），伺服器、MP 客戶端、單機都觸發，早於玩家與 chunk 載入。
 -- 實例建立時才複製 CanBeEquipped（Item.java:1522，不存檔），所以讀檔時的背包都拿到新位置；
 -- 已經穿在背部的照存檔的位置還原（IsoPlayer.java:1257-1266），脫下再穿才換。
+-- 快捷列掛點：它的 Webbing1-5 給原版書包、登山包、軍用背包、簡易背包、框架背包加 WebbingLeft;WebbingRight
+-- （NewParams_Mule.lua:613-669，DoParam 整串取代）。強化版只跟沒有本 MOD 額外掛點的形狀，接在強化版原有的掛點後面；
+-- 登山包、大登山包、軍用背包的強化版有本 MOD 的掛點，不加（使用者 2026-12-07 照建議）。同一形狀的原版有的被改、
+-- 有的沒改時（小型自製框架背包在 Webbing4、小型油布框架背包在 Webbing5）照聯集，強化版不少於任何一款原版。
+-- 實例建立時從腳本複製掛點清單、不存檔（Item.java:1844、InventoryItem.java:273），讀檔後的背包都拿到新清單。
 MDB = MDB or {}
 
 MDB.PACKMULE_SHAPES = { "Bag_DuffelBag", "Bag_GolfBag", "Bag_RifleCaseCloth", "Bag_SheetSlingBag", "Bag_FishingBasket" }
+MDB.PACKMULE_ATTACH_SHAPES = { "Bag_Schoolbag", "Bag_CrudeLeatherBag", "Bag_CraftedFramepack_Small",
+    "Bag_CraftedFramepack_Large", "Bag_CraftedFramepack_Large2", "Bag_CraftedFramepack_Large3" }
+
+-- 把腳本的掛點清單（Java ArrayList 或 nil）接到 list 後面，略過已有的
+local function addAttach(list, seen, provided)
+    if not provided then return end
+    for i = 0, provided:size() - 1 do
+        local t = provided:get(i)
+        if not seen[t] then
+            seen[t] = true
+            list[#list + 1] = t
+        end
+    end
+end
 
 function MDB.followPackMule()
     local sm = getScriptManager()
@@ -25,6 +44,32 @@ function MDB.followPackMule()
             end
             print("[MinidoracatBagsFor42] reinforced " .. shape .. " follows Base." .. shape .. ": " .. id)
         end
+    end
+    for _, shape in ipairs(MDB.PACKMULE_ATTACH_SHAPES) do
+        -- 代表款先接，順序照它（快捷列照這個順序排欄位）；同形狀其他款多出來的接在後面
+        local union, useen = {}, {}
+        addAttach(union, useen, sm:getItem("Base." .. shape):getAttachmentsProvided())
+        for ft, src in pairs(MDB.THEME_SOURCES) do
+            if src.shape == shape then addAttach(union, useen, sm:getItem(ft):getAttachmentsProvided()) end
+        end
+        local added
+        for _, theme in ipairs(MDB.THEMES) do
+            local s = sm:getItem(MDB.themedId(shape, theme))
+            local list, seen = {}, {}
+            addAttach(list, seen, s:getAttachmentsProvided())
+            local n = #list
+            for _, t in ipairs(union) do
+                if not seen[t] then
+                    seen[t] = true
+                    list[#list + 1] = t
+                end
+            end
+            if #list > n then
+                s:DoParam("AttachmentsProvided = " .. table.concat(list, ";"))   -- 整串取代（Item.java:2415-2416）
+                added = table.concat(list, ";")
+            end
+        end
+        if added then print("[MinidoracatBagsFor42] reinforced " .. shape .. " attachments follow vanilla: " .. added) end
     end
 end
 

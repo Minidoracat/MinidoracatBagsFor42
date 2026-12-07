@@ -2206,13 +2206,15 @@ local function suite()
         and readFile(F.REIN):find("CanBeEquipped = " .. SATCHEL2 .. ",", 1, true) ~= nil)
 
     -- 8e. B42PackMule 相容：5 個形狀的強化版跟著原版代表款的位置（PackMule 在 OnInitGlobalModData 設 BodyLocation），
-    --     掛在之後的 OnLoadedMapZones；代表款沒被改就不動，側背包等其他形狀不跟
+    --     掛在之後的 OnLoadedMapZones；代表款沒被改就不動，側背包等其他形狀不跟。
+    --     快捷列掛點（Webbing1-5）：書包、小皮革背包、自製框架背包 4 種的強化版接上同形狀原版的聯集，登山包、軍用背包不加
     do   -- 自成區塊：suite() 的 local 已接近 Lua 的 200 個上限
         check("PackMule: followPackMule is the one OnLoadedMapZones handler (runs after every mod's OnInitGlobalModData)",
             #Events.OnLoadedMapZones.handlers == 1 and Events.OnLoadedMapZones.handlers[1] == MDB.followPackMule)
         local realSM = getScriptManager
         -- 回傳 ok、被 DoParam 的物品 → { 欄位 = 值 }；腳本裡沒有的全名回 nil（形狀打錯字會丟錯）
-        local function follow(locs)
+        -- attach：全名 → 腳本的 AttachmentsProvided（「;」分隔，nil＝沒有）
+        local function follow(locs, attach)
             local params = {}
             getScriptManager = function()
                 return { getItem = function(_, ft)
@@ -2221,6 +2223,13 @@ local function suite()
                         getBodyLocation = function()
                             local id = locs[ft]
                             return id and setmetatable({}, { __tostring = function() return id end }) or nil
+                        end,
+                        getAttachmentsProvided = function()   -- Java ArrayList
+                            local a = attach and attach[ft]
+                            if not a then return nil end
+                            local t = {}
+                            for x in a:gmatch("[^;]+") do t[#t + 1] = x end
+                            return { size = function() return #t end, get = function(_, i) return t[i + 1] end }
                         end,
                         DoParam = function(_, p)
                             local k, v = p:match("^(%w+) = (.+)$")
@@ -2261,6 +2270,54 @@ local function suite()
         ok, p = follow({ ["Base.Bag_Satchel"] = "mule:sling", ["Base.Bag_ALICEpack"] = "mule:back_extra1" })
         check("PackMule: other shapes moved by some mod (satchel, ALICE pack) -> reinforced ones keep their location",
             ok and next(p) == nil)
+        -- 掛點：強化版自己的（MDB_Attach 給書包床捲、腳本給框架背包床捲；登山包有本 MOD 的掛點）
+        local W, WB = "WebbingLeft;WebbingRight", "WebbingLeft;WebbingRight;BedrollBottom"
+        local function own()
+            local a = {}
+            for _, sh in ipairs({ "Bag_Schoolbag", "Bag_CraftedFramepack_Large", "Bag_CraftedFramepack_Large2", "Bag_CraftedFramepack_Large3" }) do
+                for _, t in ipairs(MDB.THEMES) do a[MDB.themedId(sh, t)] = "BedrollBottom" end
+            end
+            for _, t in ipairs(MDB.THEMES) do a[MDB.themedId("Bag_NormalHikingBag", t)] = "BedrollBottom;MDB_HikingSlot1" end
+            return a
+        end
+        local function with(a, list, v)
+            for _, ft in ipairs(list) do a[ft] = v end
+            return a
+        end
+        local LARGE = { "Base.Bag_CraftedFramepack_Large", "Base.Bag_CraftedFramepack_Large2", "Base.Bag_CraftedFramepack_Large3",
+            "Base.Bag_TarpFramepack_Large" }
+        -- 剛好這些形狀的兩個主題被改，只改 AttachmentsProvided，而且是 want 的整串
+        local function attachOnly(params, want)
+            local n, expect = 0, {}
+            for shape, v in pairs(want) do
+                for _, t in ipairs(MDB.THEMES) do expect[MDB.themedId(shape, t)] = v end
+            end
+            for ft, q in pairs(params) do
+                n = n + 1
+                if q.AttachmentsProvided ~= expect[ft] or q.BodyLocation or q.CanBeEquipped then return false end
+            end
+            local m = 0
+            for _ in pairs(expect) do m = m + 1 end
+            return n == m
+        end
+        ok, p = follow({}, with(own(), LARGE, "BedrollBottom"))
+        check("PackMule webbing: vanilla attachments only (no PackMule) -> no reinforced attachments changed", ok and next(p) == nil)
+        local prod = with(own(), { "Base.Bag_Schoolbag", "Base.Bag_Schoolbag_Kids", "Base.Bag_Schoolbag_Patches", "Base.Bag_Schoolbag_Travel",
+            "Base.Bag_Schoolbag_Medical", "Base.Bag_CrudeLeatherBag", "Base.Bag_CrudeTarpBag", "Base.Bag_CraftedFramepack_Small",
+            "Base.Bag_TarpFramepack_Small" }, W)
+        with(prod, LARGE, WB)
+        with(prod, { "Base.Bag_NormalHikingBag", "Base.Bag_HikingBag_Travel" }, WB)
+        with(prod, { "Base.Bag_ALICEpack", "Base.Bag_ALICEpack_Army", "Base.Bag_ALICEpack_DesertCamo", "Base.Bag_SurvivorBag" },
+            "WebbingLeft;WebbingRight;BedrollBottomALICE")
+        ok, p = follow({}, prod)
+        check("PackMule webbing: production (Webbing1-5) -> school bag, crude bag, 4 frame packs append webbing to their own slots; hiking, ALICE unchanged",
+            ok and attachOnly(p, { Bag_Schoolbag = "BedrollBottom;" .. W, Bag_CrudeLeatherBag = W, Bag_CraftedFramepack_Small = W,
+                Bag_CraftedFramepack_Large = "BedrollBottom;" .. W, Bag_CraftedFramepack_Large2 = "BedrollBottom;" .. W,
+                Bag_CraftedFramepack_Large3 = "BedrollBottom;" .. W }))
+        ok, p = follow({}, with(with(own(), { "Base.Bag_TarpFramepack_Small" }, W), LARGE, WB))
+        check("PackMule webbing: only Webbing5 (tarp small frame pack, not the crafted one) -> reinforced small frame pack still gets webbing",
+            ok and attachOnly(p, { Bag_CraftedFramepack_Small = W, Bag_CraftedFramepack_Large = "BedrollBottom;" .. W,
+                Bag_CraftedFramepack_Large2 = "BedrollBottom;" .. W, Bag_CraftedFramepack_Large3 = "BedrollBottom;" .. W }))
     end
 
     -- 9. 放入限制（原版物品的真實 tag 與分類）
@@ -2764,6 +2821,13 @@ if arg and arg[1] == "--mutants" then
         { name = "PackMule：側背包也跟", file = "MULE", from = 'MDB.PACKMULE_SHAPES = { "Bag_DuffelBag", ', to = 'MDB.PACKMULE_SHAPES = { "Bag_Satchel", "Bag_DuffelBag", ' },
         { name = "PackMule：掛在 OnInitGlobalModData", file = "MULE", from = "Events.OnLoadedMapZones.Add", to = "Events.OnInitGlobalModData.Add" },
         { name = "PackMule：沒掛事件", file = "MULE", from = "Events.OnLoadedMapZones.Add(MDB.followPackMule)", to = "" },
+        { name = "PackMule 掛點：只看代表款", file = "MULE", from = "if src.shape == shape then", to = "if false then" },
+        { name = "PackMule 掛點：蓋掉強化版自己的", file = "MULE", from = "            addAttach(list, seen, s:getAttachmentsProvided())\n", to = "" },
+        { name = "PackMule 掛點：登山包也跟", file = "MULE", from = '"Bag_CraftedFramepack_Large3" }', to = '"Bag_CraftedFramepack_Large3", "Bag_NormalHikingBag" }' },
+        { name = "PackMule 掛點：少一個形狀", file = "MULE", from = '"Bag_Schoolbag", "Bag_CrudeLeatherBag", ', to = '"Bag_Schoolbag", ' },
+        { name = "PackMule 掛點：只改一個主題", file = "MULE", from = "ipairs(MDB.THEMES) do\n            local s = sm:getItem(MDB.themedId(shape, theme))\n            local list",
+          to = "ipairs({ MDB.THEMES[1] }) do\n            local s = sm:getItem(MDB.themedId(shape, theme))\n            local list" },
+        { name = "PackMule 掛點：已有的照樣接", file = "MULE", from = "if not seen[t] then\n                    seen[t] = true", to = "if true then\n                    seen[t] = true" },
     }
     rawPrint("== 突變（每個都應至少讓一項 FAIL）")
     local survived = 0

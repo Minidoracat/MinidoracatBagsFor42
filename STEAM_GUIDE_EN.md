@@ -474,6 +474,7 @@ On the "Tactical Bags" page of the sandbox settings. On a dedicated server, they
 [list]
 [*] Yes. When B42PackMule's sandbox options "Slot: Duffel Bag", "Slot: Cloth Gun Case", "Satchel: Sling" or "Satchel: Cloth Gun Case" are on, vanilla duffel bags, golf bags, cloth gun cases, sling bags and fishing baskets go to its extra slots, and their reinforced versions go to the same slots after upgrading. Which bags you can wear together follows B42PackMule's rules; for example, with "Slot: Duffel Bag" on you can wear a backpack and a duffel bag at the same time.
 [*] A reinforced bag such as a duffel bag that you were already wearing on your back before this version moves to the new slot after you take it off and put it on again.
+[*] When "Webbing: School Bag", "Webbing: Crude Bag" or "Webbing: Framepack" is on, the matching reinforced Small Backpack, Small Leather Backpack and the four framepacks also get the Webbing Left and Webbing Right hotbar slots for knives and walkie-talkies, and keep any bedroll slot they already have. Reinforced hiking bags, big hiking bags and military backpacks already have this mod's extra slots and do not get webbing.
 [*] For the blowtorch not fitting this mod's side strap, see "Known Limitations".
 [/list]
 [h3]A full bag on the floor won't let me pick it up. What now?[/h3]
