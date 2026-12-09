@@ -38,7 +38,7 @@ local F = {
     SHAPES = "scripts/theme_shapes.json",
     REG = MEDIA .. "registries.lua",
     BODYLOC = MEDIA .. "lua/shared/MDB_BodyLocations.lua",
-    MULE = MEDIA .. "lua/shared/MDB_PackMule.lua",
+    FOLLOW = MEDIA .. "lua/shared/MDB_FollowVanilla.lua",
     GEN = "scripts/gen_reinforced.py",
     VARIANT_XML = MEDIA .. "clothing/clothingItems/MDB_MedicHipPouchFront_Olive.xml",
 }
@@ -298,7 +298,7 @@ local function diag(line) if not quiet then rawPrint(line) end end
 local function loadLua(key) assert(load(readFile(F[key]), "@" .. F[key]))() end
 local function loadAll()
     resetEnv()
-    loadLua("FIL"); loadLua("UPG"); loadLua("LOOT"); loadLua("ZD"); loadLua("MULE")
+    loadLua("FIL"); loadLua("UPG"); loadLua("LOOT"); loadLua("ZD"); loadLua("FOLLOW")
 end
 local function resolve(path)
     local v = _G
@@ -2205,77 +2205,201 @@ local function suite()
         and readFile(F.GEN):find('SATCHEL2 = "' .. SATCHEL2 .. '"', 1, true) ~= nil
         and readFile(F.REIN):find("CanBeEquipped = " .. SATCHEL2 .. ",", 1, true) ~= nil)
 
-    -- 8e. B42PackMule 相容：5 個形狀的強化版跟著原版代表款的位置（PackMule 在 OnInitGlobalModData 設 BodyLocation），
-    --     掛在之後的 OnLoadedMapZones；代表款沒被改就不動，側背包等其他形狀不跟。
-    --     快捷列掛點（Webbing1-5）：書包、小皮革背包、自製框架背包 4 種的強化版接上同形狀原版的聯集，登山包、軍用背包不加
+    -- 8e. 強化版跟著原版代表款目前的穿戴位置（別的 MOD 用 DoParam 改原版：B42PackMule 在 OnInitGlobalModData，
+    --     Customizable Containers 在 OnSpawnRegionsLoaded 與 OnLoad）：非側背包形狀都跟，偵察胸掛 4 件跟 Base.Bag_ChestRig；
+    --     代表款沒被改就不動，強化側背包（satchel2）不跟。開世界的 OnLoadedMapZones 先跟一次，這時才把同一個函式接到
+    --     OnSpawnRegionsLoaded、OnLoad，排在對方的處理器後面。
+    --     快捷列掛點（PackMule Webbing1-5）：書包、小皮革背包、自製框架背包 4 種的強化版接上同形狀原版的聯集，登山包、軍用背包不加
     do   -- 自成區塊：suite() 的 local 已接近 Lua 的 200 個上限
-        check("PackMule: followPackMule is the one OnLoadedMapZones handler (runs after every mod's OnInitGlobalModData)",
-            #Events.OnLoadedMapZones.handlers == 1 and Events.OnLoadedMapZones.handlers[1] == MDB.followPackMule)
+        check("follow: onLoadedMapZones is the one OnLoadedMapZones handler; OnSpawnRegionsLoaded and OnLoad have none until a world loads",
+            #Events.OnLoadedMapZones.handlers == 1 and Events.OnLoadedMapZones.handlers[1] == MDB.onLoadedMapZones
+            and #Events.OnSpawnRegionsLoaded.handlers == 0 and #Events.OnLoad.handlers == 0)
         local realSM, realInstance = getScriptManager, instanceItem
-        -- 回傳 ok、被 DoParam 的物品 → { 欄位 = 值 }；腳本裡沒有的全名回 nil（形狀打錯字會丟錯）
-        -- attach：全名 → 原版或強化版的 AttachmentsProvided（「;」分隔，nil＝沒有）
-        -- 替身只放真的有的方法：腳本 Item 沒有 getAttachmentsProvided，只有實例有（InventoryItem.java:4047）；
-        -- 7478e6c 照著把它放在腳本上的替身寫，離線全過、實機開世界丟「Object tried to call nil」
-        local function follow(locs, attach)
-            local params = {}
-            getScriptManager = function()
-                return { getItem = function(_, ft)
-                    if not (SCRIPT_BLOCKS[ft] or VAN.items[ft]) then return nil end
-                    return {
-                        getBodyLocation = function()
-                            local id = locs[ft]
-                            return id and setmetatable({}, { __tostring = function() return id end }) or nil
-                        end,
-                        DoParam = function(_, p)
-                            local k, v = p:match("^(%w+) = (.+)$")
-                            params[ft] = params[ft] or {}
-                            params[ft][k] = v
-                        end,
-                    }
-                end }
+        -- 假腳本：每件物品目前的 CanBeEquipped（eq）、BodyLocation（bl），起始值照真的腳本（本 MOD 與原版，轉小寫），DoParam 會改它。
+        -- 替身只放真的有的方法：腳本 Item 有 getBodyLocation、DoParam，沒有 canBeEquipped、getAttachmentsProvided（只有欄位，
+        -- Item.java:203、:175）；實例有 canBeEquipped（建立時照腳本複製，Item.java:1522）、getAttachmentsProvided（InventoryItem.java:4047）。
+        -- 7478e6c 照著把 getAttachmentsProvided 放在腳本上的替身寫，離線全過、實機開世界丟「Object tried to call nil」
+        local state, params, attach
+        local function st(ft)
+            if not state[ft] then
+                local b = assert(SCRIPT_BLOCKS[ft] or VAN.items[ft], "unknown item " .. tostring(ft))   -- 形狀打錯字會丟錯
+                local eq, bl = b.fields.CanBeEquipped, b.fields.BodyLocation
+                state[ft] = { eq = eq and eq:lower(), bl = bl and bl:lower() }
             end
-            instanceItem = function(ft)
-                assert(SCRIPT_BLOCKS[ft] or VAN.items[ft], "instanceItem: unknown item " .. tostring(ft))
-                return { getAttachmentsProvided = function()   -- Java ArrayList
+            return state[ft]
+        end
+        local function loc(id) return id and setmetatable({}, { __tostring = function() return id end }) or nil end
+        -- 新世界：腳本回到檔案寫的值。a：全名 → AttachmentsProvided（「;」分隔，nil＝沒有）
+        local function world(a) state, params, attach = {}, {}, a end
+        local function fakeSM()
+            return { getItem = function(_, ft)
+                if not (SCRIPT_BLOCKS[ft] or VAN.items[ft]) then return nil end
+                return {
+                    getBodyLocation = function() return loc(st(ft).bl) end,
+                    DoParam = function(_, p)
+                        local k, v = p:match("^(%w+) = (.+)$")
+                        params[ft] = params[ft] or {}
+                        params[ft][k] = v
+                        if k == "CanBeEquipped" then st(ft).eq = v elseif k == "BodyLocation" then st(ft).bl = v end
+                    end,
+                }
+            end }
+        end
+        local function fakeInstance(ft)
+            local eq = st(ft).eq
+            return {
+                canBeEquipped = function() return loc(eq) end,
+                getAttachmentsProvided = function()   -- Java ArrayList
                     local a = attach and attach[ft]
                     if not a then return nil end
                     local t = {}
                     for x in a:gmatch("[^;]+") do t[#t + 1] = x end
                     return { size = function() return #t end, get = function(_, i) return t[i + 1] end }
-                end }
-            end
-            local ok, err = pcall(MDB.followPackMule)
-            getScriptManager, instanceItem = realSM, realInstance
-            if not ok then diag("    followPackMule error: " .. tostring(err)) end
-            return ok, params
+                end,
+            }
         end
-        -- 剛好這些形狀的兩個主題被改，而且 BodyLocation 與 CanBeEquipped 都是代表款的位置
-        local function onlyThese(params, want)
-            local n, expect = 0, {}
-            for shape, id in pairs(want) do
-                for _, t in ipairs(MDB.THEMES) do expect[MDB.themedId(shape, t)] = id end
-            end
+        local function run(fn)
+            getScriptManager, instanceItem = fakeSM, fakeInstance
+            local ok, err = pcall(fn)
+            getScriptManager, instanceItem = realSM, realInstance
+            if not ok then diag("    follow error: " .. tostring(err)) end
+            return ok
+        end
+        -- 觸發事件：照登記順序，每圈重讀清單（Event.java:52-66）
+        local function fire(name)
+            return run(function() for _, h in ipairs(Events[name].handlers) do h() end end)
+        end
+        -- 別的 MOD 對原版 DoParam：eq＝CanBeEquipped、bl＝BodyLocation（nil＝那一欄不改）
+        local function mod(ft, eq, bl)
+            local s = st(ft)
+            if eq then s.eq = eq end
+            if bl then s.bl = bl end
+        end
+        -- want：全名 → { CanBeEquipped, BodyLocation }（nil＝那一欄沒被 DoParam）；剛好這些物品被改，而且沒動掛點
+        local function exact(want)
+            local n, m = 0, 0
             for ft, p in pairs(params) do
                 n = n + 1
-                if p.BodyLocation ~= expect[ft] or p.CanBeEquipped ~= expect[ft] then return false end
+                local w = want[ft]
+                if not w or p.CanBeEquipped ~= w[1] or p.BodyLocation ~= w[2] or p.AttachmentsProvided then return false end
             end
-            local m = 0
-            for _ in pairs(expect) do m = m + 1 end
+            for _ in pairs(want) do m = m + 1 end
             return n == m
         end
-        local ok, p = follow({})
-        check("PackMule: no PackMule (or its options off) -> no reinforced script changed", ok and next(p) == nil)
-        ok, p = follow({ ["Base.Bag_DuffelBag"] = "mule:back_extra1", ["Base.Bag_GolfBag"] = "mule:back_extra3",
-            ["Base.Bag_RifleCaseCloth"] = "mule:back_extra2" })
-        check("PackMule: production options (Back1, Back2) -> reinforced duffel, golf bag, cloth gun case of both themes follow, nothing else",
-            ok and onlyThese(p, { Bag_DuffelBag = "mule:back_extra1", Bag_GolfBag = "mule:back_extra3",
-                Bag_RifleCaseCloth = "mule:back_extra2" }))
-        ok, p = follow({ ["Base.Bag_SheetSlingBag"] = "mule:sling", ["Base.Bag_FishingBasket"] = "mule:sling" })
-        check("PackMule: default option (Satchel1) -> reinforced sling bag and fishing basket follow to mule:sling",
-            ok and onlyThese(p, { Bag_SheetSlingBag = "mule:sling", Bag_FishingBasket = "mule:sling" }))
-        ok, p = follow({ ["Base.Bag_Satchel"] = "mule:sling", ["Base.Bag_ALICEpack"] = "mule:back_extra1" })
-        check("PackMule: other shapes moved by some mod (satchel, ALICE pack) -> reinforced ones keep their location",
-            ok and next(p) == nil)
+        local function themed(want, shape, eq, bl)
+            for _, t in ipairs(MDB.THEMES) do want[MDB.themedId(shape, t)] = { eq, bl } end
+            return want
+        end
+        local function scout(want, eq, bl)
+            for _, ft in ipairs({ "MinidoracatBags.ScoutChestRig_Navy", "MinidoracatBags.ScoutChestRig_Olive",
+                "MinidoracatBags.ScoutChestRig_Navy_Reinforced", "MinidoracatBags.ScoutChestRig_Olive_Reinforced" }) do
+                want[ft] = { eq, bl }
+            end
+            return want
+        end
+        world()
+        check("follow: no other mod (real scripts) -> nothing changed: every non-satchel reinforced bag already matches its vanilla representative",
+            run(MDB.followVanilla) and next(params) == nil)
+        -- B42PackMule：兩欄設成同一個位置（NewParams_Mule.lua:319-366）
+        world()
+        mod("Base.Bag_DuffelBag", "mule:back_extra1", "mule:back_extra1")
+        mod("Base.Bag_GolfBag", "mule:back_extra3", "mule:back_extra3")
+        mod("Base.Bag_RifleCaseCloth", "mule:back_extra2", "mule:back_extra2")
+        check("follow: PackMule production options (Back1, Back2) -> reinforced duffel, golf bag, cloth gun case of both themes follow both fields, nothing else",
+            run(MDB.followVanilla) and exact(themed(themed(themed({}, "Bag_DuffelBag", "mule:back_extra1", "mule:back_extra1"),
+                "Bag_GolfBag", "mule:back_extra3", "mule:back_extra3"), "Bag_RifleCaseCloth", "mule:back_extra2", "mule:back_extra2")))
+        params = {}
+        check("follow: called again with nothing new -> no DoParam", run(MDB.followVanilla) and next(params) == nil)
+        world()
+        mod("Base.Bag_SheetSlingBag", "mule:sling", "mule:sling")
+        mod("Base.Bag_FishingBasket", "mule:sling", "mule:sling")
+        check("follow: PackMule default option (Satchel1) -> reinforced sling bag and fishing basket follow to mule:sling",
+            run(MDB.followVanilla) and exact(themed(themed({}, "Bag_SheetSlingBag", "mule:sling", "mule:sling"),
+                "Bag_FishingBasket", "mule:sling", "mule:sling")))
+        -- Customizable Containers：胸掛與 3 款 ALICE 腰帶（CustomizableSandbox.lua:385-390），開＝ccwebbing、關＝設回 base:webbing（:353-356）
+        local CCW = "ccbodylocation:ccwebbing"
+        local function cc(to)
+            for _, ft in ipairs({ "Base.Bag_ChestRig", "Base.Bag_ALICE_BeltSus_Green", "Base.Bag_ALICE_BeltSus_Camo", "Base.Bag_ALICE_BeltSus" }) do
+                mod(ft, to, to)
+            end
+        end
+        local function ccWant() return scout(themed(themed({}, "Bag_ALICE_BeltSus", CCW, CCW), "Bag_ChestRig", CCW, CCW), CCW, CCW) end
+        world()
+        cc(CCW)
+        check("follow: Customizable Containers on -> reinforced ALICE belt, reinforced chest rig, scout chest rig and its reinforced version (8 items) follow to ccwebbing",
+            run(MDB.followVanilla) and exact(ccWant()))
+        world()
+        cc("base:webbing")
+        check("follow: Customizable Containers option off (sets base:webbing again) -> nothing changed", run(MDB.followVanilla) and next(params) == nil)
+        world()
+        mod("Base.Bag_ChestRig", CCW, CCW)
+        check("follow: only the vanilla chest rig moved -> reinforced chest rig and the 4 scout rigs follow, ALICE belt stays",
+            run(MDB.followVanilla) and exact(scout(themed({}, "Bag_ChestRig", CCW, CCW), CCW, CCW)))
+        -- 改過又設回去：單機開新遊戲時，主選單選出生點就觸發一次 OnSpawnRegionsLoaded（MapSpawnSelect.lua:449 → SpawnRegions.lua:87-91），
+        -- 對方照當時的沙盒改；開世界後再照這個存檔的沙盒設回 base:webbing，強化版要跟回去
+        world()
+        cc(CCW)
+        local moved = run(MDB.followVanilla)
+        params = {}
+        cc("base:webbing")
+        check("follow: vanilla moved, then set back -> the 8 items follow back to base:webbing",
+            moved and run(MDB.followVanilla) and exact(scout(themed(themed({}, "Bag_ALICE_BeltSus", "base:webbing", "base:webbing"),
+                "Bag_ChestRig", "base:webbing", "base:webbing"), "base:webbing", "base:webbing")))
+        world()
+        for _, ft in ipairs({ "Base.Bag_Satchel", "Base.Bag_Satchel_Leather", "Base.Bag_ClothSatchel_Cotton" }) do
+            mod(ft, "base:fannypackback", "ccbodylocation:ccsatchel")   -- Customizable Containers 的側背包選項 2（預設，:337）
+        end
+        check("follow: vanilla satchels moved -> reinforced satchels keep satchel2",
+            run(MDB.followVanilla) and next(params) == nil and st(MDB.themedId("Bag_Satchel", "Navy")).eq == SATCHEL2)
+        world()
+        for _, t in ipairs(MDB.THEMES) do st(MDB.themedId("Bag_Satchel", t)).eq = nil end
+        check("follow: satchel2 not registered (reinforced satchel reads nil) -> still not followed, no error",
+            run(MDB.followVanilla) and next(params) == nil)
+        world()
+        mod("Base.Bag_ALICEpack", "some:slot")
+        mod("Base.Bag_FannyPackFront", "some:a", "some:b")
+        check("follow: only CanBeEquipped changed, or the two fields differ -> each field follows on its own",
+            run(MDB.followVanilla) and exact(themed(themed({}, "Bag_ALICEpack", "some:slot", nil), "Bag_FannyPackFront", "some:a", "some:b")))
+        world()
+        st("Base.Bag_GolfBag").eq = nil
+        check("follow: representative set to an unregistered location (reads nil) -> reinforced keeps its own, no error",
+            run(MDB.followVanilla) and next(params) == nil)
+        -- 時機。對方的處理器在載入檔案時就登記；這裡在本 MOD 載入之後才 Add（＝比本 MOD 晚載入的 MOD，最不利的順序）
+        local function ccHandler() cc(CCW) end
+        Events.OnSpawnRegionsLoaded.Add(ccHandler)
+        Events.OnLoad.Add(ccHandler)
+        local function lastIsFollow(name)
+            local h = Events[name].handlers
+            return #h == 2 and h[2] == MDB.followVanilla
+        end
+        -- 單機：OnLoadedMapZones → OnSpawnRegionsLoaded（對方這時才改，IsoWorld.java:2191）→ 讀玩家 → OnLoad
+        world()
+        local ok = fire("OnLoadedMapZones")
+        check("follow timing (SP): at OnLoadedMapZones nothing has moved; followVanilla is now the last handler of OnSpawnRegionsLoaded and OnLoad",
+            ok and next(params) == nil and lastIsFollow("OnSpawnRegionsLoaded") and lastIsFollow("OnLoad"))
+        ok = fire("OnSpawnRegionsLoaded")
+        check("follow timing (SP): OnSpawnRegionsLoaded -> runs after Customizable Containers, the 8 items follow", ok and exact(ccWant()))
+        params = {}
+        check("follow timing (SP): OnLoad (Customizable Containers sets the same again) -> no DoParam", fire("OnLoad") and next(params) == nil)
+        -- 每次開世界都是新的 Lua 環境（離開世界時事件與 Lua 整個重載，IngameState.java:969、:1000、:1069）：下一個世界前拿掉上一輪接的
+        local function newLua()
+            Events.OnSpawnRegionsLoaded.Remove(MDB.followVanilla)
+            Events.OnLoad.Remove(MDB.followVanilla)
+        end
+        -- MP 客戶端：OnSpawnRegionsLoaded 不觸發（SpawnRegions.lua:89），對方只在 OnLoad 改
+        newLua()
+        world()
+        ok = fire("OnLoadedMapZones")
+        check("follow timing (MP client): nothing at OnLoadedMapZones, only OnLoad fires -> the 8 items follow there",
+            ok and next(params) == nil and lastIsFollow("OnLoad") and fire("OnLoad") and exact(ccWant()))
+        -- 專用伺服器：對方在 IsoWorld.init 之前就改好（GameServer.java:784 → :1538），之後只有 OnLoadedMapZones
+        newLua()
+        world()
+        cc(CCW)
+        check("follow timing (dedicated server): already moved before the world loads -> the 8 items follow at OnLoadedMapZones",
+            fire("OnLoadedMapZones") and exact(ccWant()))
+        newLua()
+        for _, name in ipairs({ "OnSpawnRegionsLoaded", "OnLoad" }) do Events[name].Remove(ccHandler) end
         -- 掛點：強化版自己的（MDB_Attach 給書包床捲、腳本給框架背包床捲；登山包有本 MOD 的掛點）
         local W, WB = "WebbingLeft;WebbingRight", "WebbingLeft;WebbingRight;BedrollBottom"
         local function own()
@@ -2293,7 +2417,7 @@ local function suite()
         local LARGE = { "Base.Bag_CraftedFramepack_Large", "Base.Bag_CraftedFramepack_Large2", "Base.Bag_CraftedFramepack_Large3",
             "Base.Bag_TarpFramepack_Large" }
         -- 剛好這些形狀的兩個主題被改，只改 AttachmentsProvided，而且是 want 的整串
-        local function attachOnly(params, want)
+        local function attachOnly(want)
             local n, expect = 0, {}
             for shape, v in pairs(want) do
                 for _, t in ipairs(MDB.THEMES) do expect[MDB.themedId(shape, t)] = v end
@@ -2306,8 +2430,8 @@ local function suite()
             for _ in pairs(expect) do m = m + 1 end
             return n == m
         end
-        ok, p = follow({}, with(own(), LARGE, "BedrollBottom"))
-        check("PackMule webbing: vanilla attachments only (no PackMule) -> no reinforced attachments changed", ok and next(p) == nil)
+        world(with(own(), LARGE, "BedrollBottom"))
+        check("PackMule webbing: vanilla attachments only (no PackMule) -> no reinforced attachments changed", run(MDB.followVanilla) and next(params) == nil)
         local prod = with(own(), { "Base.Bag_Schoolbag", "Base.Bag_Schoolbag_Kids", "Base.Bag_Schoolbag_Patches", "Base.Bag_Schoolbag_Travel",
             "Base.Bag_Schoolbag_Medical", "Base.Bag_CrudeLeatherBag", "Base.Bag_CrudeTarpBag", "Base.Bag_CraftedFramepack_Small",
             "Base.Bag_TarpFramepack_Small" }, W)
@@ -2315,14 +2439,14 @@ local function suite()
         with(prod, { "Base.Bag_NormalHikingBag", "Base.Bag_HikingBag_Travel" }, WB)
         with(prod, { "Base.Bag_ALICEpack", "Base.Bag_ALICEpack_Army", "Base.Bag_ALICEpack_DesertCamo", "Base.Bag_SurvivorBag" },
             "WebbingLeft;WebbingRight;BedrollBottomALICE")
-        ok, p = follow({}, prod)
+        world(prod)
         check("PackMule webbing: production (Webbing1-5) -> school bag, crude bag, 4 frame packs append webbing to their own slots; hiking, ALICE unchanged",
-            ok and attachOnly(p, { Bag_Schoolbag = "BedrollBottom;" .. W, Bag_CrudeLeatherBag = W, Bag_CraftedFramepack_Small = W,
+            run(MDB.followVanilla) and attachOnly({ Bag_Schoolbag = "BedrollBottom;" .. W, Bag_CrudeLeatherBag = W, Bag_CraftedFramepack_Small = W,
                 Bag_CraftedFramepack_Large = "BedrollBottom;" .. W, Bag_CraftedFramepack_Large2 = "BedrollBottom;" .. W,
                 Bag_CraftedFramepack_Large3 = "BedrollBottom;" .. W }))
-        ok, p = follow({}, with(with(own(), { "Base.Bag_TarpFramepack_Small" }, W), LARGE, WB))
+        world(with(with(own(), { "Base.Bag_TarpFramepack_Small" }, W), LARGE, WB))
         check("PackMule webbing: only Webbing5 (tarp small frame pack, not the crafted one) -> reinforced small frame pack still gets webbing",
-            ok and attachOnly(p, { Bag_CraftedFramepack_Small = W, Bag_CraftedFramepack_Large = "BedrollBottom;" .. W,
+            run(MDB.followVanilla) and attachOnly({ Bag_CraftedFramepack_Small = W, Bag_CraftedFramepack_Large = "BedrollBottom;" .. W,
                 Bag_CraftedFramepack_Large2 = "BedrollBottom;" .. W, Bag_CraftedFramepack_Large3 = "BedrollBottom;" .. W }))
     end
 
@@ -2819,22 +2943,35 @@ if arg and arg[1] == "--mutants" then
         { name = "升級清單漏變體", file = "RECIPES", from = "MinidoracatBags.MedicHipPouchFront_Olive;", to = "" },
         { name = "變體名稱和原款不同", file = "I18N_ITEMS", from = '"MinidoracatBags.ToolBeltPouchBack_Navy": "S.T.A.R.S. Tool Belt Pouch"', to = '"MinidoracatBags.ToolBeltPouchBack_Navy": "S.T.A.R.S. Tool Belt Pouch (Back)"' },
         { name = "變體放進警局戰利品", file = "LOOT", from = '"CourierSatchel", 0.1, "ToolBeltPouch", 0.2 } },', to = '"CourierSatchel", 0.1, "ToolBeltPouch", 0.2, "ToolBeltPouchBack", 0.1 } },' },
-        { name = "PackMule：原版沒被改也改強化版", file = "MULE", from = "        if loc then\n", to = "        if true then\n" },
-        { name = "PackMule：沒設 CanBeEquipped", file = "MULE", from = '                s:DoParam("CanBeEquipped = " .. id)', to = "" },
-        { name = "PackMule：沒設 BodyLocation", file = "MULE", from = '                s:DoParam("BodyLocation = " .. id)\n', to = "" },
-        { name = "PackMule：只改一個主題", file = "MULE", from = "ipairs(MDB.THEMES)", to = "ipairs({ MDB.THEMES[1] })" },
-        { name = "PackMule：少一個形狀", file = "MULE", from = '"Bag_GolfBag", ', to = "" },
-        { name = "PackMule：側背包也跟", file = "MULE", from = 'MDB.PACKMULE_SHAPES = { "Bag_DuffelBag", ', to = 'MDB.PACKMULE_SHAPES = { "Bag_Satchel", "Bag_DuffelBag", ' },
-        { name = "PackMule：掛在 OnInitGlobalModData", file = "MULE", from = "Events.OnLoadedMapZones.Add", to = "Events.OnInitGlobalModData.Add" },
-        { name = "PackMule：沒掛事件", file = "MULE", from = "Events.OnLoadedMapZones.Add(MDB.followPackMule)", to = "" },
-        { name = "PackMule 掛點：只看代表款", file = "MULE", from = "if src.shape == shape then", to = "if false then" },
-        { name = "PackMule 掛點：蓋掉強化版自己的", file = "MULE", from = "            addAttach(list, seen, scriptAttach(MDB.themedId(shape, theme)))\n", to = "" },
-        { name = "PackMule 掛點：從腳本讀掛點清單", file = "MULE", from = "return instanceItem(ft):getAttachmentsProvided()", to = "return getScriptManager():getItem(ft):getAttachmentsProvided()" },
-        { name = "PackMule 掛點：登山包也跟", file = "MULE", from = '"Bag_CraftedFramepack_Large3" }', to = '"Bag_CraftedFramepack_Large3", "Bag_NormalHikingBag" }' },
-        { name = "PackMule 掛點：少一個形狀", file = "MULE", from = '"Bag_Schoolbag", "Bag_CrudeLeatherBag", ', to = '"Bag_Schoolbag", ' },
-        { name = "PackMule 掛點：只改一個主題", file = "MULE", from = "ipairs(MDB.THEMES) do\n            local s = sm:getItem(MDB.themedId(shape, theme))\n            local list",
+        { name = "跟隨：原版沒被改也設 CanBeEquipped", file = "FOLLOW", from = "if eq and eq ~= cur then", to = "if eq then" },
+        { name = "跟隨：原版沒被改也設 BodyLocation", file = "FOLLOW", from = "if bl and bl ~= locId(s:getBodyLocation()) then", to = "if bl then" },
+        { name = "跟隨：沒設 CanBeEquipped", file = "FOLLOW", from = '            s:DoParam("CanBeEquipped = " .. eq)\n', to = "" },
+        { name = "跟隨：沒設 BodyLocation", file = "FOLLOW", from = '            s:DoParam("BodyLocation = " .. bl)\n', to = "" },
+        { name = "跟隨：CanBeEquipped 照抄 BodyLocation（只看腳本）", file = "FOLLOW", from = "local eq, bl = wearId(src), locId(sm:getItem(src):getBodyLocation())",
+          to = "local bl = locId(sm:getItem(src):getBodyLocation())\n    local eq = bl" },
+        { name = "跟隨：從腳本讀 CanBeEquipped", file = "FOLLOW", from = "return locId(instanceItem(ft):canBeEquipped())", to = "return locId(getScriptManager():getItem(ft):canBeEquipped())" },
+        { name = "跟隨：只改一個主題", file = "FOLLOW", from = "for i, theme in ipairs(MDB.THEMES) do targets[i]", to = "for i, theme in ipairs({ MDB.THEMES[1] }) do targets[i]" },
+        { name = "跟隨：側背包也跟", file = "FOLLOW", from = "if not cur or cur == MDB.SATCHEL2_ID then return end", to = "if not cur then return end" },
+        { name = "跟隨：位置沒註冊的強化側背包也跟", file = "FOLLOW", from = "if not cur or cur == MDB.SATCHEL2_ID then return end", to = "if cur == MDB.SATCHEL2_ID then return end" },
+        { name = "跟隨：偵察胸掛不跟", file = "FOLLOW", from = '    followWear(sm, "ScoutChestRig", "Base.Bag_ChestRig", SCOUT_RIGS)\n', to = "" },
+        { name = "跟隨：偵察胸掛只跟強化版", file = "FOLLOW", from = 'local SCOUT_RIGS = { "MinidoracatBags.ScoutChestRig_Navy", "MinidoracatBags.ScoutChestRig_Olive",\n', to = "local SCOUT_RIGS = {\n" },
+        { name = "跟隨：偵察胸掛跟 ALICE 腰帶", file = "FOLLOW", from = '"ScoutChestRig", "Base.Bag_ChestRig", SCOUT_RIGS', to = '"ScoutChestRig", "Base.Bag_ALICE_BeltSus", SCOUT_RIGS' },
+        { name = "跟隨：掛在 OnInitGlobalModData", file = "FOLLOW", from = "Events.OnLoadedMapZones.Add", to = "Events.OnInitGlobalModData.Add" },
+        { name = "跟隨：沒掛事件", file = "FOLLOW", from = "Events.OnLoadedMapZones.Add(MDB.onLoadedMapZones)", to = "" },
+        { name = "跟隨：開世界時沒先跟一次", file = "FOLLOW", from = "function MDB.onLoadedMapZones()\n    MDB.followVanilla()\n", to = "function MDB.onLoadedMapZones()\n" },
+        { name = "跟隨：載入檔案時就接 OnSpawnRegionsLoaded、OnLoad（會排在對方前面）", file = "FOLLOW",
+          from = "function MDB.onLoadedMapZones()\n    MDB.followVanilla()\n    Events.OnSpawnRegionsLoaded.Add(MDB.followVanilla)\n    Events.OnLoad.Add(MDB.followVanilla)\nend\n",
+          to = "function MDB.onLoadedMapZones()\n    MDB.followVanilla()\nend\nEvents.OnSpawnRegionsLoaded.Add(MDB.followVanilla)\nEvents.OnLoad.Add(MDB.followVanilla)\n" },
+        { name = "跟隨：沒接 OnSpawnRegionsLoaded", file = "FOLLOW", from = "    Events.OnSpawnRegionsLoaded.Add(MDB.followVanilla)\n", to = "" },
+        { name = "跟隨：沒接 OnLoad", file = "FOLLOW", from = "    Events.OnLoad.Add(MDB.followVanilla)\n", to = "" },
+        { name = "PackMule 掛點：只看代表款", file = "FOLLOW", from = "if src.shape == shape then", to = "if false then" },
+        { name = "PackMule 掛點：蓋掉強化版自己的", file = "FOLLOW", from = "            addAttach(list, seen, scriptAttach(MDB.themedId(shape, theme)))\n", to = "" },
+        { name = "PackMule 掛點：從腳本讀掛點清單", file = "FOLLOW", from = "return instanceItem(ft):getAttachmentsProvided()", to = "return getScriptManager():getItem(ft):getAttachmentsProvided()" },
+        { name = "PackMule 掛點：登山包也跟", file = "FOLLOW", from = '"Bag_CraftedFramepack_Large3" }', to = '"Bag_CraftedFramepack_Large3", "Bag_NormalHikingBag" }' },
+        { name = "PackMule 掛點：少一個形狀", file = "FOLLOW", from = '"Bag_Schoolbag", "Bag_CrudeLeatherBag", ', to = '"Bag_Schoolbag", ' },
+        { name = "PackMule 掛點：只改一個主題", file = "FOLLOW", from = "ipairs(MDB.THEMES) do\n            local s = sm:getItem(MDB.themedId(shape, theme))\n            local list",
           to = "ipairs({ MDB.THEMES[1] }) do\n            local s = sm:getItem(MDB.themedId(shape, theme))\n            local list" },
-        { name = "PackMule 掛點：已有的照樣接", file = "MULE", from = "if not seen[t] then\n                    seen[t] = true", to = "if true then\n                    seen[t] = true" },
+        { name = "PackMule 掛點：已有的照樣接", file = "FOLLOW", from = "if not seen[t] then\n                    seen[t] = true", to = "if true then\n                    seen[t] = true" },
     }
     rawPrint("== 突變（每個都應至少讓一項 FAIL）")
     local survived = 0

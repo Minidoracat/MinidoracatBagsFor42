@@ -477,6 +477,12 @@ On the "Tactical Bags" page of the sandbox settings. On a dedicated server, they
 [*] When "Webbing: School Bag", "Webbing: Crude Bag" or "Webbing: Framepack" is on, the matching reinforced Small Backpack, Small Leather Backpack and the four framepacks also get the Webbing Left and Webbing Right hotbar slots for knives and walkie-talkies, and keep any bedroll slot they already have. Reinforced hiking bags, big hiking bags and military backpacks already have this mod's extra slots and do not get webbing.
 [*] For the blowtorch not fitting this mod's side strap, see "Known Limitations".
 [/list]
+[h3]Does it work with Customizable Containers?[/h3]
+[list]
+[*] Yes. When Customizable Containers' sandbox option "Chest Rig Wearable with Fanny Pack/Satchel" is on (the default), vanilla chest rigs and ALICE belts can be worn together with front and back fanny packs, and so can the reinforced chest rig, the reinforced ALICE belt, the Scout Chest Rig and its reinforced version.
+[*] If you were already wearing one before this version, take it off and put it on again to move it to the new slot.
+[*] Reinforced satchels still go to this mod's second satchel slot and do not follow Customizable Containers' satchel option.
+[/list]
 [h3]A full bag on the floor won't let me pick it up. What now?[/h3]
 [list]
 [*] Right-click it and choose "Wear (with contents)". You put it on directly without emptying it first.

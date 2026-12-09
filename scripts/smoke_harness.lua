@@ -65,12 +65,16 @@ ModelAttachment = { new = function(id)
 end }
 function getScriptManager()
     return {
-        getItem = function() return { DoParam = function() doParams = doParams + 1 end, getStaticModel = function() return nil end } end,
+        getItem = function()
+            return { DoParam = function() doParams = doParams + 1 end, getStaticModel = function() return nil end,
+                getBodyLocation = function() return nil end }
+        end,
         getModelScript = function()
             return { getAttachmentById = function() return nil end, addAttachment = function() end }
         end,
     }
 end
+function instanceItem() return { canBeEquipped = function() return nil end, getAttachmentsProvided = function() return nil end } end
 ISHotbarAttachDefinition = {}
 ISHotbar = { doMenuFromInventory = function() end }
 package.loaded["Hotbar/ISHotbarAttachDefinition"] = true
@@ -113,9 +117,14 @@ check(loadedCount >= 6, "載入 " .. loadedCount .. " 個 Lua 檔（列目錄失
 -- OnServerCommand／OnClientCommand：只在收到指令時跑（地上背包原地升階後的 floorTier、進場重算的 refreshBags／bagTier／bagName），第一行比對模組名稱，不是每幀。
 -- OnGameStart：每次進場一次；MP 客戶端在裡面掛一次 OnTick，第一個 tick 送出重算請求就拿掉（那時才送得出指令）。
 -- OnCreatePlayer：只處理開局後才加入的分割畫面玩家（第 1 位以上），每位加入時一次
--- OnLoadedMapZones：每次開世界一次（B42PackMule 相容，強化版跟著原版代表款的穿戴位置）
+-- OnLoadedMapZones：每次開世界一次（強化版跟著原版代表款的穿戴位置與掛點）；它在裡面把同一個函式接到
+-- OnSpawnRegionsLoaded（開世界一次，單機死亡後選出生點時再一次）與 OnLoad（進場一次）。先觸發一次，開世界才登記的事件也過允許清單
+for _, r in ipairs(registered) do
+    if r.name == "OnLoadedMapZones" then r.fn() end
+end
 local ALLOWED = { "OnGameBoot", "OnPreDistributionMerge", "OnInitGlobalModData", "OnZombieDead", "OnFillInventoryObjectContextMenu",
-                  "OnServerCommand", "OnClientCommand", "OnGameStart", "OnCreatePlayer", "OnLoadedMapZones" }
+                  "OnServerCommand", "OnClientCommand", "OnGameStart", "OnCreatePlayer", "OnLoadedMapZones",
+                  "OnSpawnRegionsLoaded", "OnLoad" }
 local allowed, seen = {}, {}
 for _, name in ipairs(ALLOWED) do allowed[name] = true end
 for _, r in ipairs(registered) do
@@ -129,7 +138,7 @@ for _, fn in ipairs({ "acceptLegacy", "acceptFirstAid", "acceptAmmo", "applyTier
                       "onTestUpgraded", "onUpgrade", "onTestTier1", "onTestTier2", "onTestTier3", "onServerCommand",
                       "refreshBag", "onClientCommand", "onGameStart", "onCreatePlayer",
                       "addLoot", "reapplyLoot", "onZombieDead", "warnDuplicates", "opt",
-                      "canWearFromFloor", "needsFloorWear", "onFillFloorWearMenu", "addSatchel2Location", "followPackMule",
+                      "canWearFromFloor", "needsFloorWear", "onFillFloorWearMenu", "addSatchel2Location", "followVanilla", "onLoadedMapZones",
                       "installAttach", "installAttachClient", "attachTransform", "eachAttachPose" }) do
     check(type(MDB[fn]) == "function", "MDB." .. fn .. " 存在")
 end

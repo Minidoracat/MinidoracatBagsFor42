@@ -479,6 +479,12 @@ Bag Upgrade Plus（以下簡稱 BUP）已經從 Workshop 下架。本 MOD 接手
 [*] 「Webbing: School Bag」「Webbing: Crude Bag」「Webbing: Framepack」（模組翻譯包譯為「織帶: 書包」「織帶: 簡易背包」「織帶: 框架背包」）開著時，對應的小型背包、小皮革背包和四種框架背包的強化版也有「左側織帶」「右側織帶」兩個快捷列掛點，可以掛刀和對講機；原本有的床捲掛點照留。登山包、大登山包、軍用背包的強化版已有本 MOD 的額外掛點，不另外加織帶。
 [*] 噴燈掛不上本 MOD 側邊束帶的情況見「已知限制」。
 [/list]
+[h3]可以和 Customizable Containers 一起用嗎？[/h3]
+[list]
+[*] 可以。Customizable Containers 的沙盒選項「Chest Rig Wearable with Fanny Pack/Satchel」（模組翻譯包譯為「胸掛可與腰包/挎包同時裝備」，預設開）開著時，原版胸掛和愛麗絲揹帶可以和前後腰包一起穿；強化版胸掛、強化版愛麗絲揹帶、偵察胸掛和它的強化版也一樣。
+[*] 這版以前就穿著的，脫下再穿一次才會換到新位置。
+[*] 強化版側背包照舊穿本 MOD 的第二個側背包位置，不跟 Customizable Containers 的側背包選項。
+[/list]
 [h3]地上的背包裝太滿撿不起來怎麼辦？[/h3]
 [list]
 [*] 右鍵選「穿戴（連同內容物）」，直接穿上，裡面的東西不用先倒出來。

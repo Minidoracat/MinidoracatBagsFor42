@@ -12,6 +12,17 @@
 
 格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循 `{PZ版本}-{主版本}.{次版本}.{修訂}` 格式。
 
+## [Unreleased]
+
+### 修正
+
+- **和 Customizable Containers 一起開時，強化版愛麗絲揹帶、強化版胸掛、偵察胸掛不再把前後腰包換下來**：現在跟著原版胸掛、愛麗絲揹帶穿同一個位置，可以和前後腰包一起穿
+  - 原版能和腰包一起穿，是 Customizable Containers 的沙盒選項「Chest Rig Wearable with Fanny Pack/Satchel」（模組翻譯包譯為「胸掛可與腰包/挎包同時裝備」，預設開）的效果
+  - 這版之前就穿著的，脫下再穿一次才會換過去
+  - 強化版側背包照舊穿本 MOD 的第二個側背包位置，不跟 Customizable Containers 的側背包選項
+  - 沒裝 Customizable Containers，或這個選項沒開，不受影響
+  - 之後別的 MOD 改了原版背包的穿戴位置，強化版也會跟著原版
+
 ## [42.22.2-0.4.3] - 2026-12-07
 
 ### 新增
