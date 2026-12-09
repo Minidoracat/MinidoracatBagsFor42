@@ -482,6 +482,7 @@ On the "Tactical Bags" page of the sandbox settings. On a dedicated server, they
 [*] Yes. When Customizable Containers' sandbox option "Chest Rig Wearable with Fanny Pack/Satchel" is on (the default), the vanilla Chest Rig and ALICE Belt and Suspenders can be worn together with front and back fanny packs, and so can the reinforced Chest Rig, the reinforced ALICE Belt and Suspenders, the Scout Chest Rig and its reinforced version.
 [*] If you were already wearing one before adding Customizable Containers or turning on this option, take it off and put it on again to move it to the new slot.
 [*] Reinforced satchels still go to this mod's second satchel slot and do not follow Customizable Containers' satchel option.
+[*] Customizable Containers' capacity and weight reduction settings apply to vanilla bags only; this mod's bags keep their upgrade tier values with it installed.
 [/list]
 [h3]A full bag on the floor won't let me pick it up. What now?[/h3]
 [list]

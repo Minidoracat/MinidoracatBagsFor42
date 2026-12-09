@@ -484,6 +484,7 @@ Bag Upgrade Plus（以下簡稱 BUP）已經從 Workshop 下架。本 MOD 接手
 [*] 可以。Customizable Containers 的沙盒選項「Chest Rig Wearable with Fanny Pack/Satchel」（模組翻譯包譯為「胸掛可與腰包/挎包同時裝備」，預設開）開著時，原版胸掛和愛麗絲揹帶可以和前後腰包一起穿；強化版胸掛、強化版愛麗絲揹帶、偵察胸掛和它的強化版也一樣。
 [*] 裝 Customizable Containers 或開這個選項之前就穿著的，脫下再穿一次才會換到新位置。
 [*] 強化版側背包照舊穿本 MOD 的第二個側背包位置，不跟 Customizable Containers 的側背包選項。
+[*] Customizable Containers 調整的容量與負重減輕只套用在原版背包；本 MOD 的背包照本 MOD 的升級階級，裝上它也不變。
 [/list]
 [h3]地上的背包裝太滿撿不起來怎麼辦？[/h3]
 [list]
