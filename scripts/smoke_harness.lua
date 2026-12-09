@@ -118,7 +118,7 @@ check(loadedCount >= 6, "載入 " .. loadedCount .. " 個 Lua 檔（列目錄失
 -- OnGameStart：每次進場一次；MP 客戶端在裡面掛一次 OnTick，第一個 tick 送出重算請求就拿掉（那時才送得出指令）。
 -- OnCreatePlayer：只處理開局後才加入的分割畫面玩家（第 1 位以上），每位加入時一次
 -- OnLoadedMapZones：每次開世界一次（強化版跟著原版代表款的穿戴位置與掛點）；它在裡面把同一個函式接到
--- OnSpawnRegionsLoaded（開世界一次，單機死亡後選出生點時再一次）與 OnLoad（進場一次）。先觸發一次，開世界才登記的事件也過允許清單
+-- OnSpawnRegionsLoaded（開世界一次；單機每次開選出生點畫面 2 次以上）與 OnLoad（進場一次）。先觸發一次，開世界才登記的事件也過允許清單
 for _, r in ipairs(registered) do
     if r.name == "OnLoadedMapZones" then r.fn() end
 end

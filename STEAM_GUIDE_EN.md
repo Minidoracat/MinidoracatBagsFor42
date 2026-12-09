@@ -473,14 +473,14 @@ On the "Tactical Bags" page of the sandbox settings. On a dedicated server, they
 [h3]Does it work with B42PackMule?[/h3]
 [list]
 [*] Yes. When B42PackMule's sandbox options "Slot: Duffel Bag", "Slot: Cloth Gun Case", "Satchel: Sling" or "Satchel: Cloth Gun Case" are on, vanilla duffel bags, golf bags, cloth gun cases, sling bags and fishing baskets go to its extra slots, and their reinforced versions go to the same slots after upgrading. Which bags you can wear together follows B42PackMule's rules; for example, with "Slot: Duffel Bag" on you can wear a backpack and a duffel bag at the same time.
-[*] A reinforced bag such as a duffel bag that you were already wearing on your back before this version moves to the new slot after you take it off and put it on again.
+[*] A reinforced bag such as a duffel bag that you were already wearing on your back before turning on these B42PackMule options moves to the new slot after you take it off and put it on again.
 [*] When "Webbing: School Bag", "Webbing: Crude Bag" or "Webbing: Framepack" is on, the matching reinforced Small Backpack, Small Leather Backpack and the four framepacks also get the Webbing Left and Webbing Right hotbar slots for knives and walkie-talkies, and keep any bedroll slot they already have. Reinforced hiking bags, big hiking bags and military backpacks already have this mod's extra slots and do not get webbing.
 [*] For the blowtorch not fitting this mod's side strap, see "Known Limitations".
 [/list]
 [h3]Does it work with Customizable Containers?[/h3]
 [list]
-[*] Yes. When Customizable Containers' sandbox option "Chest Rig Wearable with Fanny Pack/Satchel" is on (the default), vanilla chest rigs and ALICE belts can be worn together with front and back fanny packs, and so can the reinforced chest rig, the reinforced ALICE belt, the Scout Chest Rig and its reinforced version.
-[*] If you were already wearing one before this version, take it off and put it on again to move it to the new slot.
+[*] Yes. When Customizable Containers' sandbox option "Chest Rig Wearable with Fanny Pack/Satchel" is on (the default), the vanilla Chest Rig and ALICE Belt and Suspenders can be worn together with front and back fanny packs, and so can the reinforced Chest Rig, the reinforced ALICE Belt and Suspenders, the Scout Chest Rig and its reinforced version.
+[*] If you were already wearing one before adding Customizable Containers or turning on this option, take it off and put it on again to move it to the new slot.
 [*] Reinforced satchels still go to this mod's second satchel slot and do not follow Customizable Containers' satchel option.
 [/list]
 [h3]A full bag on the floor won't let me pick it up. What now?[/h3]

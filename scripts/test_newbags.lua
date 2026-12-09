@@ -2240,7 +2240,8 @@ local function suite()
                         local k, v = p:match("^(%w+) = (.+)$")
                         params[ft] = params[ft] or {}
                         params[ft][k] = v
-                        if k == "CanBeEquipped" then st(ft).eq = v elseif k == "BodyLocation" then st(ft).bl = v end
+                        if k == "CanBeEquipped" then st(ft).eq = v elseif k == "BodyLocation" then st(ft).bl = v
+                        elseif k == "AttachmentsProvided" then attach = attach or {}; attach[ft] = v end
                     end,
                 }
             end }
@@ -2444,6 +2445,9 @@ local function suite()
             run(MDB.followVanilla) and attachOnly({ Bag_Schoolbag = "BedrollBottom;" .. W, Bag_CrudeLeatherBag = W, Bag_CraftedFramepack_Small = W,
                 Bag_CraftedFramepack_Large = "BedrollBottom;" .. W, Bag_CraftedFramepack_Large2 = "BedrollBottom;" .. W,
                 Bag_CraftedFramepack_Large3 = "BedrollBottom;" .. W }))
+        params = {}
+        check("PackMule webbing: called again (OnSpawnRegionsLoaded, OnLoad) -> no DoParam, attachments not appended twice",
+            run(MDB.followVanilla) and next(params) == nil)
         world(with(with(own(), { "Base.Bag_TarpFramepack_Small" }, W), LARGE, WB))
         check("PackMule webbing: only Webbing5 (tarp small frame pack, not the crafted one) -> reinforced small frame pack still gets webbing",
             run(MDB.followVanilla) and attachOnly({ Bag_CraftedFramepack_Small = W, Bag_CraftedFramepack_Large = "BedrollBottom;" .. W,
