@@ -33,8 +33,16 @@ AttachedLocations = { getGroup = function()
     return { getOrCreateLocation = function() return { setAttachmentName = function() end } end }
 end }
 ISHotbarAttachDefinition, ISHotbar = {}, { doMenuFromInventory = function() end }
-package.loaded["Hotbar/ISHotbarAttachDefinition"], package.loaded["Hotbar/ISHotbar"] = true, true
+ISAttachItemHotbar, ISUnequipAction = {}, {}
+for _, m in ipairs({ "Hotbar/ISHotbarAttachDefinition", "Hotbar/ISHotbar", "TimedActions/ISAttachItemHotbar", "TimedActions/ISUnequipAction" }) do
+    package.loaded[m] = true
+end
 dofile(LUA .. "shared/MDB_Attach.lua")
+-- 低位掛點照 MDB.COWORN_ALT 換算；整個 MDB_Upgrade.lua 載入要假一堆事件，只取 gen_reinforced.py 寫的這張表（同 test_attach.lua）
+local fh = assert(io.open(LUA .. "shared/MDB_Upgrade.lua"))
+local upg = fh:read("a")
+fh:close()
+MDB.COWORN_ALT = assert(load("return " .. assert(upg:match("\nMDB%.COWORN_ALT = (%b{})"))))()
 dofile(LUA .. "client/MDB_AttachClient.lua")
 
 local function json(v)

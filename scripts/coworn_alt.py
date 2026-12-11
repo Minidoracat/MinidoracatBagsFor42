@@ -19,18 +19,24 @@ ClothingItem 原版 XML（m_MaleModel／m_FemaleModel），依 gen_reinforced.py
     包身；以 SVD 主軸建立右手正交基底（det = +1）對齊到目標方向、等比縮放、旋轉並置中，不改 UV 與面序。
   - keep_strap = True（斜背包 SB，包身與背帶屬單一封閉連通塊）：保留全部網格與權重，依每點 Bip01_BackPack 權重
     平滑混合原座標與剛體變換座標，並將過渡段頂點推離身體。
+- 刪掉背帶的三款補上帶子，看起來綁在背包上（SPECS 的 straps，使用者在審核頁選定）：行李袋 DS4 三點快掛（提把、
+  兩端 D 環各一條直帶）、槍箱 RS1／球袋 GS1 側邊兩條壓縮帶（繞包身外側，兩股收進背包）。帶子與扣件借包身貼圖上
+  現成的織帶／扣件 UV 區塊，全綁 Bip01_BackPack = 1；包身頂點與面排在合併網格最前面。
 - 行李袋另將網格空間剛體變換換算至 Bip01_BackPack 骨頭空間（行向量、列優先：p' = s · R · p + t），
   寫入 scripts/coworn_alt_map.json 的 attach 欄位，並用替代模型純包身頂點逐點自我驗證（誤差 < 1e-4）。
 
 檢查（讀回產出的 .X，任一項超標就 sys.exit）：
   1. 面朝外比例 >= 0.95、UV 與面數／頂點數正確、det(R) = +1。
-  2. 同性別 12 款背包（綁定姿勢）互穿 crossings：DD／RC／GC 為 0；SB 僅計純包身面，男 <= 54、女 <= 29。
-  3. DD 另檢查：原版右側 4 款側背包、本 MOD 4 款鏡像側背包（scripts/satchel_mirror_map.json）、漁具籃、
-     3 款後腰包（綁定姿勢與 Bob_Idle t=0 皆 0），以及原版 6 款床捲（睡袋捲／帳篷捲 AABB 在 Bob_Idle t=0 皆 0 重疊）。
-  4. 手腳穿進包裡（Bob_Idle／Bob_Walk／Bob_Run 共 24 格，左右兩側手臂與腿部）：DD／RC／GC 為 0；
+  2. 同性別 12 款背包（綁定姿勢）互穿 crossings 只算包身面：DD／RC／GC 為 0；SB（Bip01_BackPack >= 0.99 的面）
+     男 <= 54、女 <= 29。帶子頭（端面 4 角＋中心）要埋進同性別 12 款背包，以及 when 裡其他形狀的原版代表模型
+     （RC 的原版行李袋）>= 3 mm：背包拆成連通塊，兩個射線方向都判在裡面才算。
+  3. DD 另檢查原版右側 4 款側背包、本 MOD 4 款鏡像側背包（scripts/satchel_mirror_map.json）、漁具籃、3 款後腰包
+     （綁定姿勢與 Bob_Idle t=0 取大）：包身皆 0；帶子對側背包男 <= 24、女 <= 30，對漁具籃與後腰包 0。
+     原版 6 款床捲（睡袋捲／帳篷捲 AABB 在 Bob_Idle t=0）和包身、帶子皆不重疊（兩者分開算包圍盒）。
+  4. 手腳穿進包裡（Bob_Idle／Bob_Walk／Bob_Run 共 24 格，左右兩側手臂與腿部）：DD／RC／GC 整件（含帶子）為 0；
      SB 男 <= 6.0% / 14.0 mm、女為 0。
-  （註：背包側邊掛件 FBX 如水壺／雨傘／背後長槍，以及背包下緣玩偶 Plushie2 與三件同穿已於設計期離線完整驗證，
-    本工具不依賴 Blender／FBX，故不在這裡重驗。）
+  （註：背包側邊掛件 FBX 如水壺／雨傘／背後長槍，以及背包下緣玩偶 Plushie2 與三件同穿已於設計期離線完整驗證；
+    帶子對這些掛件、對斜背包替代模型的交錯是設計期量測、列為已知限制。本工具不依賴 Blender／FBX，故不在這裡重驗。）
 
 輸出：
 - MOD/.../42/media/models_X/Skinned/BackPacks/MDB_<來源主幹>_Low.X（4 形狀 × 男女共 8 檔）
@@ -81,6 +87,14 @@ SPECS = {
         "max_bp_cross": {"M": 0, "F": 0},
         "max_limb": {"M": (0.0, 0.0), "F": (0.0, 0.0)},
         "check_hip_and_bedroll": True,
+        # 帶子收點是背包裡的點（Bip01_BackPack 空間）；側背包上限見檔頭檢查 3
+        "straps": {
+            "kind": "hang3",
+            "uv_web": (0.032, 0.400, 0.070, 0.920), "uv_metal": (0.166, 0.832, 0.208, 0.896), "uv_plastic": (0.016, 0.016, 0.082, 0.110),
+            "ends": {"M": {"mid": [0.0, 0.680, 0.150], "side": [0.032, 0.676, 0.142]},
+                     "F": {"mid": [0.0, 0.678, 0.130], "side": [0.032, 0.674, 0.122]}},
+            "max_satchel_cross": {"M": 24, "F": 30},
+        },
     },
     "Bag_RifleCaseCloth": {
         "when": ["Bag_ALICEpack", "Bag_DuffelBag"],
@@ -101,6 +115,13 @@ SPECS = {
         },
         "max_bp_cross": {"M": 0, "F": 0},
         "max_limb": {"M": (0.0, 0.0), "F": (0.0, 0.0)},
+        # bands：每條（包身上的帶高 y，背包裡的收點）；uv 一律 (u0, v0, u1, v1)
+        "straps": {
+            "kind": "bands", "half_w": 0.011, "half_t": 0.0025, "buckle_dir": (0.70, 0.71), "along_u": False,
+            "uv_web": (0.778, 0.080, 0.828, 0.920), "uv_buckle": (0.618, 0.196, 0.682, 0.244),
+            "bands": {"M": [(0.784, [0.032, 0.670, 0.144]), (0.600, [0.035, 0.633, 0.145])],
+                      "F": [(0.776, [0.030, 0.655, 0.130]), (0.602, [0.035, 0.627, 0.134])]},
+        },
     },
     "Bag_GolfBag": {
         "when": ["Bag_ALICEpack"],
@@ -121,6 +142,12 @@ SPECS = {
         },
         "max_bp_cross": {"M": 0, "F": 0},
         "max_limb": {"M": (0.0, 0.0), "F": (0.0, 0.0)},
+        "straps": {
+            "kind": "bands", "half_w": 0.012, "half_t": 0.0028, "buckle_dir": (0.35, 0.94), "along_u": True,
+            "uv_web": (0.080, 0.725, 0.750, 0.775), "uv_buckle": (0.830, 0.105, 0.935, 0.235),
+            "bands": {"M": [(0.768, [0.035, 0.735, 0.145]), (0.604, [0.035, 0.635, 0.145])],
+                      "F": [(0.764, [0.030, 0.725, 0.126]), (0.608, [0.032, 0.630, 0.132])]},
+        },
     },
     "Bag_SheetSlingBag": {
         "when": ["Bag_ALICEpack", "Bag_Satchel"],
@@ -371,8 +398,8 @@ def at(V, F, fi, r):
     return T[:, 0] + r[:, :1] * (T[:, 1] - T[:, 0]) + r[:, 1:] * (T[:, 2] - T[:, 0])
 
 
-def inside(P, V, F):
-    d = np.array([0.0123, 0.9997, 0.0217]) / np.linalg.norm([0.0123, 0.9997, 0.0217])
+def inside(P, V, F, d=(0.0123, 0.9997, 0.0217)):
+    d = np.asarray(d, float) / np.linalg.norm(d)
     T0, e1, e2 = V[F[:, 0]], V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]
     h = np.cross(d, e2)
     a = np.einsum("ij,ij->i", e1, h)
@@ -402,7 +429,7 @@ def limb_points(body, poses, side):
 
 
 def limb_check(V, F, W, ibm, poses, limbs):
-    """回傳 {(limb, act): (max_pct, max_mm)}；傳入完整封閉網格（刪背帶者本就封閉，SB 整塊亦封閉）。"""
+    """回傳 {(limb, act): (max_pct, max_mm)}；傳入完整網格（包身、帶子、扣件各自封閉，SB 整塊亦封閉）。"""
     fb, rb = surface(V, F, 0.002)
     out = {}
     for (limb, act), pts in limbs.items():
@@ -578,11 +605,221 @@ def compute_attach_transform(X_src, Y_dst, rigid_params, used_v):
     R_mat = np.asarray(r_out, dtype=float)
     t_vec = np.asarray(t_out, dtype=float)
     L_pred = s_out * (L_src @ R_mat.T) + t_vec
-    L_dst = (np.c_[Y_dst["V"], np.ones(len(Y_dst["V"]))] @ Y_dst["sw"][BP_BONE][2])[:, :3]
+    L_dst = (np.c_[Y_dst["V"][:len(used_v)], np.ones(len(used_v))] @ Y_dst["sw"][BP_BONE][2])[:, :3]   # 帶子接在包身後面，不比
     max_err = float(np.linalg.norm(L_pred - L_dst, axis=1).max())
     if max_err >= 1e-4:
         sys.exit(f"{Y_dst['name']}: attach 骨頭空間自我驗證失敗，最大誤差 {max_err:.6f} >= 1e-4")
     return {"s": s_out, "r": r_out, "t": t_out}, max_err
+
+
+def _unit(v):
+    return v / np.linalg.norm(v)
+
+
+def _quad(acc, P, uv, hint):
+    """加一個四邊形（4 個頂點共用面法線），繞序照 hint 朝外。acc = (V, N, UV, F) 四個 list。"""
+    n = np.cross(P[2] - P[0], P[3] - P[1])
+    if n @ hint < 0:
+        P, uv, n = P[::-1], uv[::-1], -n
+    b = len(acc[0])
+    acc[0].extend(P)
+    acc[1].extend([_unit(n)] * 4)
+    acc[2].extend(uv)
+    acc[3].extend([[b, b + 1, b + 2], [b, b + 2, b + 3]])
+
+
+def strap_box(acc, c, ax, size, uv):
+    """扣件：中心 c、三軸 ax（3 個單位向量）、邊長 size 的方盒，每面貼整個 uv 區塊。"""
+    u0, v0, u1, v1 = uv
+    uvq = [(u0, v1), (u1, v1), (u1, v0), (u0, v0)]
+    h = np.asarray(size, float) / 2
+    for k in range(3):
+        i, j = (k + 1) % 3, (k + 2) % 3
+        for s in (1, -1):
+            o = c + s * h[k] * ax[k]
+            _quad(acc, [o + a * h[i] * ax[i] + b * h[j] * ax[j] for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], uvq, s * ax[k])
+
+
+def strap_sweep(acc, path, wdir, hw, ht, uv, along_u=False):
+    """織帶：沿 path 掃出矩形截面（寬 2·hw 沿 wdir、厚 2·ht），兩端封口；回兩端封口各 4 個頂點在 acc 裡的索引。"""
+    path = np.asarray(path, float)
+    M = len(path)
+    seg = np.diff(path, axis=0)
+    L = np.linalg.norm(seg, axis=1)
+    d = seg / L[:, None]
+    s = np.r_[0.0, np.cumsum(L)] / L.sum()
+    C, Ts, Us, Bs = np.zeros((M, 4, 3)), [], [], []
+    for i in range(M):
+        T = d[0] if i == 0 else d[-1] if i == M - 1 else _unit(d[i - 1] + d[i])
+        U = wdir - (wdir @ T) * T
+        if np.linalg.norm(U) < 1e-6:
+            sys.exit("帶子寬度方向和走向平行")
+        U = _unit(U)
+        B = np.cross(T, U)
+        C[i] = [path[i] - hw * U + ht * B, path[i] + hw * U + ht * B, path[i] + hw * U - ht * B, path[i] - hw * U - ht * B]
+        Ts.append(T), Us.append(U), Bs.append(B)
+    u0, v0, u1, v1 = uv
+
+    def uv_at(t, w):
+        return (u0 + t * (u1 - u0), v0 + w * (v1 - v0)) if along_u else (u0 + w * (u1 - u0), v0 + t * (v1 - v0))
+
+    for i in range(M - 1):
+        for a, b, hint in ((0, 1, Bs[i] + Bs[i + 1]), (1, 2, Us[i] + Us[i + 1]), (2, 3, -Bs[i] - Bs[i + 1]), (3, 0, -Us[i] - Us[i + 1])):
+            _quad(acc, [C[i, a], C[i + 1, a], C[i + 1, b], C[i, b]],
+                  [uv_at(s[i], 0.1), uv_at(s[i + 1], 0.1), uv_at(s[i + 1], 0.9), uv_at(s[i], 0.9)], hint)
+    mid = [uv_at(0.5, 0.5)] * 4
+    ends = []
+    for k, sign in ((0, -1), (-1, 1)):
+        ends.append(np.arange(len(acc[0]), len(acc[0]) + 4))
+        _quad(acc, list(C[k]), mid, sign * Ts[k])
+    return ends
+
+
+def hull2d(P):
+    """2D 凸包（Andrew monotone chain）：逆時針、從 x 最小的點起，共線點丟掉。不用 qhull：它不保證起點，起點會改變後面的抽點。"""
+    P = np.unique(np.round(P, 9), axis=0)
+
+    def half(pts):
+        h = []
+        for p in pts:
+            while len(h) >= 2 and (h[-1][0] - h[-2][0]) * (p[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (p[0] - h[-2][0]) <= 0:
+                h.pop()
+            h.append(p)
+        return h[:-1]
+    return np.array(half(P) + half(P[::-1]))
+
+
+def band(acc, V, F, y, anchor, st):
+    """壓縮帶：包身在高度 y 的水平截面凸包外擴成環，從錨點看過去兩個切點之間繞外側的那段弧，兩端各拉一股收進錨點；外側加一個插扣。
+    回兩股端頭的頂點索引。"""
+    hw, ht = st["half_w"], st["half_t"]
+    T = V[F]
+    pts = []
+    for i in range(3):
+        p0, p1 = T[:, i], T[:, (i + 1) % 3]
+        d0, d1 = p0[:, 1] - y, p1[:, 1] - y
+        m = (d0 * d1 <= 0) & (np.abs(d1 - d0) > 1e-9)
+        pts.append((p0[m] + (-d0[m] / (d1[m] - d0[m]))[:, None] * (p1[m] - p0[m]))[:, [0, 2]])
+    pts = np.vstack(pts)
+    if len(pts) < 6:
+        sys.exit(f"帶高 y={y} 切不到包身")
+    poly = []                                  # 凸包上相距不到 2 mm 的點併掉，外擴時才不會擠出尖刺
+    for p in hull2d(pts):
+        if not poly or np.linalg.norm(p - poly[-1]) > 2e-3:
+            poly.append(p)
+    if np.linalg.norm(poly[0] - poly[-1]) <= 2e-3:
+        poly.pop()
+    ring = []
+    n = len(poly)
+    for k in range(n):
+        e1, e2 = poly[k] - poly[k - 1], poly[(k + 1) % n] - poly[k]
+        n1, n2 = _unit(np.array([e1[1], -e1[0]])), _unit(np.array([e2[1], -e2[0]]))
+        b = _unit(n1 + n2)
+        off = ht + 0.0025
+        ring.append(poly[k] + b * min(off / max(0.5, b @ n1), off * 1.35))   # 尖角限幅
+    ring = np.array(ring)
+    anc = np.asarray(anchor, float)
+    ctr = ring.mean(0)
+    base = _unit(ctr - anc[[0, 2]])
+    perp = np.array([-base[1], base[0]])
+    ang = np.arctan2((ring - anc[[0, 2]]) @ perp, (ring - anc[[0, 2]]) @ base)
+    i0, i1 = int(np.argmin(ang)), int(np.argmax(ang))
+    fwd = [(i0 + k) % n for k in range((i1 - i0) % n + 1)]
+    bwd = [(i0 - k) % n for k in range((i0 - i1) % n + 1)]
+    far = lambda idx: np.linalg.norm(ring[idx] - anc[[0, 2]], axis=1).mean()
+    arc = ring[fwd if far(fwd) >= far(bwd) else bwd]
+    arc3 = np.c_[arc[:, 0], np.full(len(arc), y), arc[:, 1]]
+    perp3 = np.array([perp[0], 0.0, perp[1]])
+    ps, pe = anc - 0.003 * perp3, anc + 0.003 * perp3        # 兩股在錨點錯開，不疊面
+    path = [ps, ps * 0.55 + arc3[0] * 0.45, ps * 0.15 + arc3[0] * 0.85, *arc3, pe * 0.15 + arc3[-1] * 0.85, pe * 0.55 + arc3[-1] * 0.45, pe]
+    keep = [path[0]]
+    for p in path[1:]:
+        if np.linalg.norm(p - keep[-1]) > 2.5e-3:
+            keep.append(p)
+    ends = strap_sweep(acc, keep, np.array([0.0, 1.0, 0.0]), hw, ht, st["uv_web"], st["along_u"])
+    bi = int(np.argmax((arc - ctr) @ _unit(np.asarray(st["buckle_dir"], float))))
+    t = _unit(arc3[min(len(arc3) - 1, bi + 1)] - arc3[max(0, bi - 1)])
+    up = np.array([0.0, 1.0, 0.0])
+    nrm = np.cross(t, up)
+    if nrm[[0, 2]] @ (arc[bi] - ctr) < 0:
+        nrm = -nrm
+    strap_box(acc, arc3[bi] + nrm * ht * 0.45, (t, up, nrm), (0.028, hw * 2.2, ht * 2.25), st["uv_buckle"])
+    return ends
+
+
+def duffel_hardware(X, rigid_params):
+    """行李袋包身上現成的小五金（變換後質心，照 x 排）：右 D 環、提把護套、左 D 環。"""
+    R, scale, pivot, trans = rigid_params
+    _, parts, rigid = separate_by_weights(X)
+    V = ((X["V"] - pivot) * scale) @ R.T + pivot + trans
+    small = [V[parts == c] for c in np.unique(parts) if rigid[parts == c].all() and np.ptp(V[parts == c], axis=0).max() < 0.05]
+    if len(small) != 3:
+        sys.exit(f"行李袋包身上的小五金（最長邊 < 5 cm 的剛體塊）不是 3 個：{len(small)}")
+    dr, mid, dl = sorted((v.mean(0) for v in small), key=lambda p: p[0])
+    if abs(mid[0]) > 0.01 or abs(dl[0] + dr[0]) > 0.01 or dl[0] < 0.05:
+        sys.exit(f"行李袋小五金的位置不是「中間提把、兩端 D 環」：{dr.round(3)} {mid.round(3)} {dl.round(3)}")
+    return dr, mid, dl
+
+
+def hang3(acc, hardware, st, sex):
+    """行李袋三點快掛：提把一條、兩端 D 環各一條直帶，收進背包裡的 st["ends"]。回三條帶遠端的頂點索引。"""
+    dr, mid, dl = hardware
+    e = st["ends"][sex]
+    web, metal, plastic = st["uv_web"], st["uv_metal"], st["uv_plastic"]
+
+    def strap(p0, p3, up, hw, ht):
+        t = _unit(p3 - p0)
+        n = _unit(up - (up @ t) * t)            # 帶面朝後上方
+        return t, n, np.cross(n, t), strap_sweep(acc, [p0, p3], np.cross(n, t), hw, ht, web)[1]
+
+    ends = []
+    p0, p3 = mid + [0.0, 0.002, 0.0], np.asarray(e["mid"], float)
+    t, n, b, end = strap(p0, p3, np.array([0.0, 0.55, 0.84]), 0.010, 0.0021)
+    ends.append(end)
+    c = p0 + 0.16 * (p3 - p0)                   # 提把上方的快拆插扣：主殼＋插栓
+    strap_box(acc, c - 0.12 * 0.026 * t, (t, b, n), (0.76 * 0.026, 0.024, 0.0090), metal)
+    strap_box(acc, c + 0.28 * 0.026 * t, (t, b, n), (0.48 * 0.026, 0.88 * 0.024, 0.80 * 0.0090), plastic)
+    for sgn, d in ((1.0, dl), (-1.0, dr)):
+        p0 = d - [sgn * 0.016, 0.0, 0.0]        # 起點收在 D 環內緣，閃開包端的玩偶掛點
+        p3 = np.array([sgn * e["side"][0], e["side"][1], e["side"][2]])
+        t, n, b, end = strap(p0, p3, np.array([sgn * 0.25, 0.55, 0.80]), 0.008, 0.0019)
+        ends.append(end)
+        strap_box(acc, p0 + 0.008 * t, (t, b, n), (0.018, 0.018, 0.0075), metal)            # 掛鉤
+        strap_box(acc, p0 + 0.28 * (p3 - p0), (t, b, n), (0.018, 0.020, 0.0075), plastic)   # 日字扣
+    return ends
+
+
+def build_straps(X, Vb, Fb, rigid_params, st, sex):
+    """回 (V, N, UV, F, ends)：帶子與扣件的網格（索引從 0 起），ends 是要藏進背包的端頭（每個 4 個頂點索引）。"""
+    acc = ([], [], [], [])
+    if st["kind"] == "hang3":
+        ends = hang3(acc, duffel_hardware(X, rigid_params), st, sex)
+    else:
+        ends = [e for y, anchor in st["bands"][sex] for e in band(acc, Vb, Fb, y, anchor, st)]
+    # UV 先取到 .X 存的 6 位小數，讀回才和寫入的逐位元相同（讀回檢查 UV 用 array_equal）
+    return np.array(acc[0]), np.array(acc[1]), np.round(np.array(acc[2]), 6), np.array(acc[3]), ends
+
+
+RAY2 = (0.9991, 0.0311, 0.0271)   # 帶子頭檢查的第二個射線方向：兩個方向都判在裡面才算（背包有開邊，單一方向會漏）
+STRAP_MIN_DEPTH = 0.003
+
+
+def host_of(B):
+    """背包拆成焊接連通塊（框架包的木架和布袋重疊，整個網格算奇偶會把重疊處判成外面）＋表面取樣樹。"""
+    parts = welded_parts(B["V"], B["F"])
+    comps = [Fs for Fs in (B["F"][(parts == c)[B["F"]].all(1)] for c in np.unique(parts)) if len(Fs) >= 4]
+    fi, r = surface(B["V"], B["F"], 0.002)
+    return B["V"], comps, cKDTree(at(B["V"], B["F"], fi, r))
+
+
+def end_depth(P, host):
+    """端頭 5 點（4 角＋中心）埋進 host 的最小深度（公尺）；有任何一點不在裡面回負的離表面距離。"""
+    V, comps, tree = host
+    ins = np.zeros(len(P), bool)
+    for Fs in comps:
+        ins |= inside(P, V, Fs) & inside(P, V, Fs, RAY2)
+    d = tree.query(P)[0]
+    return float(d.min()) if ins.all() else -float(d[~ins].max())
 
 
 def _att_mat(off, rot):
@@ -657,6 +894,13 @@ def build(media_root):
     for bp_name, ms, fs in BACKPACKS:
         packs[(bp_name, "M")] = xio.read_x(resolve_model(ms))
         packs[(bp_name, "F")] = xio.read_x(resolve_model(fs))
+    # 帶子頭要藏進的模型：12 款背包，加上有帶子的形狀 when 裡其他形狀的原版代表模型（Bag_ALICEpack 就是 12 款背包那組）
+    hosts = {k: host_of(B) for k, B in packs.items()}
+    for w in sorted({w for s in SPECS.values() if s.get("straps") for w in s["when"] if w != "Bag_ALICEpack"}):
+        if w not in srcs:
+            sys.exit(f"when 裡的形狀 {w} 沒有原版代表模型可查帶子頭（只有 SPECS 的形狀有）")
+        for sex in ("M", "F"):
+            hosts[(w, sex)] = host_of(xio.read_x(srcs[w][sex][1]))
 
     # 預載 DD 專用檢查對象：原版右側側背包、鏡像左側側背包（取自 satchel_mirror_map.json）、漁具籃、後腰包、床捲
     mirror_map = json.loads(gr.read(MIRROR_MAP))
@@ -695,6 +939,12 @@ def build(media_root):
             V2, N2, UV2, F2, W2, rigid_params, used_v = transform_mesh(
                 X, tf, keep_strap=keep_strap, body_mesh=bodies[sex] if keep_strap else None
             )
+            nv_body, nf_body, strap_ends = len(V2), len(F2), []
+            if spec.get("straps"):
+                Vs, Ns, UVs, Fs, ends = build_straps(X, V2, F2, rigid_params, spec["straps"], sex)
+                V2, N2, UV2, F2 = np.vstack([V2, Vs]), np.vstack([N2, Ns]), np.vstack([UV2, UVs]), np.vstack([F2, Fs + nv_body])
+                W2 = {BP_BONE: (np.arange(len(V2)), np.ones(len(V2)))}
+                strap_ends = [e + nv_body for e in ends]
             out_name = f"MDB_{stem(src_path)}_Low.X"
             dst = os.path.join(media_root, "models_X", "Skinned", "BackPacks", out_name)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -720,7 +970,7 @@ def build(media_root):
                     bp_w[idx] = w
                 F_check = Y["F"][(bp_w >= BP_THRESH)[Y["F"]].all(axis=1)]
             else:
-                F_check = Y["F"]
+                F_check = Y["F"][:nf_body]   # 帶子刻意收進背包裡，互穿只算包身
 
             # 檢查 b：12 款背包（綁定姿勢）
             bp_cross = {}
@@ -733,36 +983,43 @@ def build(media_root):
                 worst = {k: v for k, v in bp_cross.items() if v > bp_lim}
                 sys.exit(f"{out_name}: 12 款背包互穿超標（max={bp_max} > {bp_lim}：{worst}）")
 
-            # 檢查 c：DD 額外檢查兩側側背包、鏡像側背包、漁具籃、後腰包、床捲
-            hip_max = pouch_max = bed_hits = None
+            # 檢查 b2：帶子頭要埋進同性別 12 款背包與 when 其他形狀的原版代表模型
+            strap_depth = None
+            if strap_ends:
+                depth = {}
+                for hname in [n for n, _, _ in BACKPACKS] + [w for w in spec["when"] if w != "Bag_ALICEpack"]:
+                    depth[hname] = min(end_depth(np.r_[Y["V"][e], Y["V"][e].mean(0)[None]], hosts[(hname, sex)]) for e in strap_ends)
+                bad = {k: round(v * 1000, 1) for k, v in depth.items() if v < STRAP_MIN_DEPTH}
+                if bad:
+                    sys.exit(f"{out_name}: 帶子頭沒藏進背包（最淺埋深 mm，負值是露出；下限 {STRAP_MIN_DEPTH * 1000:.0f} mm）：{bad}")
+                worst = min(depth, key=depth.get)
+                strap_depth = (round(depth[worst] * 1000, 1), worst)
+
+            # 檢查 c：DD 額外檢查兩側側背包、鏡像側背包、漁具籃、後腰包（綁定姿勢與 Idle 取大）、床捲
+            hip_max = pouch_max = bed_hits = strap_sat = None
             if spec.get("check_hip_and_bedroll"):
                 P_idle = skin(Y["V"], YW, Yibm, G_idle)
-                hip_cross = {}
-                for hname, H in hip_meshes[sex]:
-                    c_bind = crossings_count(Y["V"], F_check, H["V"], H["F"])
-                    HW = xio.weights_of(H["sw"])
-                    Hibm = {b: v[2] for b, v in H["sw"].items()}
-                    c_idle = crossings_count(P_idle, F_check, skin(H["V"], HW, Hibm, G_idle), H["F"])
-                    hip_cross[hname] = max(c_bind, c_idle)
-                hip_max = max(hip_cross.values())
-                if hip_max > 0:
-                    bad_h = {k: v for k, v in hip_cross.items() if v > 0}
-                    sys.exit(f"{out_name}: 兩側腰間包互穿不是 0（{bad_h}）")
+                F_strap = Y["F"][nf_body:]
+                sat_lim = spec["straps"]["max_satchel_cross"][sex]
+                body_x, strap_x = {}, {}
+                for hname, H in hip_meshes[sex] + pouch_meshes[sex]:
+                    H_idle = skin(H["V"], xio.weights_of(H["sw"]), {b: v[2] for b, v in H["sw"].items()}, G_idle)
+                    body_x[hname], strap_x[hname] = (
+                        max(crossings_count(Y["V"], Fs, H["V"], H["F"]), crossings_count(P_idle, Fs, H_idle, H["F"])) for Fs in (F_check, F_strap))
+                bad = {k: v for k, v in body_x.items() if v > 0}
+                if bad:
+                    sys.exit(f"{out_name}: 包身和腰間包／後腰包互穿不是 0（{bad}）")
+                # 帶子從行李袋拉進背包，一定經過側背包背帶所在的空間（薄背包時看得到，已知限制）
+                bad = {k: v for k, v in strap_x.items() if v > (sat_lim if k.startswith(("right:", "mirror:")) else 0)}
+                if bad:
+                    sys.exit(f"{out_name}: 帶子和腰間包／後腰包互穿超標（側背包上限 {sat_lim}，其他 0：{bad}）")
+                hip_max = max(body_x[n] for n, _ in hip_meshes[sex])
+                pouch_max = max(body_x[n] for n, _ in pouch_meshes[sex])
+                strap_sat = max(strap_x.values())
 
-                pouch_cross = {}
-                for pname, P in pouch_meshes[sex]:
-                    c_bind = crossings_count(Y["V"], F_check, P["V"], P["F"])
-                    PW = xio.weights_of(P["sw"])
-                    Pibm = {b: v[2] for b, v in P["sw"].items()}
-                    c_idle = crossings_count(P_idle, F_check, skin(P["V"], PW, Pibm, G_idle), P["F"])
-                    pouch_cross[pname] = max(c_bind, c_idle)
-                pouch_max = max(pouch_cross.values())
-                if pouch_max > 0:
-                    bad_p = {k: v for k, v in pouch_cross.items() if v > 0}
-                    sys.exit(f"{out_name}: 後腰包互穿不是 0（{bad_p}）")
-
-                lo_y, hi_y = P_idle.min(0), P_idle.max(0)
-                hit_beds = [bk for bk, (blo, bhi) in beds.items() if (np.minimum(hi_y, bhi) - np.maximum(lo_y, blo) > 0).all()]
+                # 包身和帶子分開算包圍盒：整件的盒子會把兩者之間的空檔算進去，6 款床捲全部假重疊
+                hit_beds = sorted({bk for P in (P_idle[:nv_body], P_idle[nv_body:]) if len(P) for bk, (blo, bhi) in beds.items()
+                                   if (np.minimum(P.max(0), bhi) - np.maximum(P.min(0), blo) > 0).all()})
                 bed_hits = len(hit_beds)
                 if bed_hits > 0:
                     sys.exit(f"{out_name}: 與原版床捲重疊（{hit_beds}）")
@@ -796,6 +1053,10 @@ def build(media_root):
                 rec.update(hip_max=hip_max, pouch_max=pouch_max, bedroll_hits=bed_hits)
             if attach_err is not None:
                 rec["attach_err"] = round(attach_err, 7)
+            if strap_ends:
+                rec.update(strap_faces=len(Y["F"]) - nf_body, strap_depth_mm=strap_depth)
+            if strap_sat is not None:
+                rec["strap_satchel_max"] = strap_sat
             info[out_name] = rec
         mapping[key] = entry
     return mapping, info
