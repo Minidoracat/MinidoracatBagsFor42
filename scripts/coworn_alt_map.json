@@ -1,0 +1,92 @@
+{
+  "Bag_DuffelBag": {
+    "attach": {
+      "F": {
+        "r": [
+          [
+            0.81674,
+            -0.301788,
+            0.491792
+          ],
+          [
+            0.076682,
+            0.901528,
+            0.425873
+          ],
+          [
+            -0.571887,
+            -0.310116,
+            0.759456
+          ]
+        ],
+        "s": 0.75,
+        "t": [
+          0.198705,
+          0.029204,
+          -0.053079
+        ]
+      },
+      "M": {
+        "r": [
+          [
+            0.802944,
+            -0.396476,
+            0.445069
+          ],
+          [
+            0.197939,
+            0.881682,
+            0.428319
+          ],
+          [
+            -0.562228,
+            -0.255819,
+            0.78642
+          ]
+        ],
+        "s": 0.75,
+        "t": [
+          0.198175,
+          0.034554,
+          -0.069602
+        ]
+      }
+    },
+    "models": {
+      "skinned\\backpacks\\f_duffelbag": "media\\models_X\\Skinned\\BackPacks\\MDB_F_DuffelBag_Low.X",
+      "skinned\\backpacks\\m_duffelbag": "media\\models_X\\Skinned\\BackPacks\\MDB_M_Duffelbag_Low.X"
+    },
+    "when": [
+      "Bag_ALICEpack"
+    ]
+  },
+  "Bag_GolfBag": {
+    "models": {
+      "media\\models_X\\Skinned\\BackPacks\\F_GolfBag.X": "media\\models_X\\Skinned\\BackPacks\\MDB_F_GolfBag_Low.X",
+      "media\\models_X\\Skinned\\BackPacks\\M_GolfBag.X": "media\\models_X\\Skinned\\BackPacks\\MDB_M_GolfBag_Low.X"
+    },
+    "when": [
+      "Bag_ALICEpack"
+    ]
+  },
+  "Bag_RifleCaseCloth": {
+    "models": {
+      "media\\models_X\\Skinned\\BackPacks\\F_RifleCaseCloth.x": "media\\models_X\\Skinned\\BackPacks\\MDB_F_RifleCaseCloth_Low.X",
+      "media\\models_X\\Skinned\\BackPacks\\M_RifleCaseCloth.x": "media\\models_X\\Skinned\\BackPacks\\MDB_M_RifleCaseCloth_Low.X"
+    },
+    "when": [
+      "Bag_ALICEpack",
+      "Bag_DuffelBag"
+    ]
+  },
+  "Bag_SheetSlingBag": {
+    "models": {
+      "media\\models_X\\Skinned\\BackPacks\\F_SheetSlingBag.x": "media\\models_X\\Skinned\\BackPacks\\MDB_F_SheetSlingBag_Low.X",
+      "media\\models_X\\Skinned\\BackPacks\\M_SheetSlingBag.x": "media\\models_X\\Skinned\\BackPacks\\MDB_M_SheetSlingBag_Low.X"
+    },
+    "when": [
+      "Bag_ALICEpack",
+      "Bag_Satchel"
+    ]
+  }
+}

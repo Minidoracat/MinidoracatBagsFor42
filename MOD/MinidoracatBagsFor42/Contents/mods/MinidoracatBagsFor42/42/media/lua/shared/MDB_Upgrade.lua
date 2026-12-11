@@ -21,7 +21,7 @@ MDB.REINFORCED_SOURCES = {
 -- MinidoracatBags.<代表款>_<主題>_Reinforced（使用者 2026-10-27）。shape＝代表款去掉 Base.；themes[i]＝第 i－1 個
 -- textureChoice（玩家那個包的顏色）升級後的主題，沒有 textureChoices 的只有一個；pair＝原版換穿法（ClothingItemExtra）的另一面
 -- （前後兩面顏色清單相同，產生器核對），換穿過前後的腰包還原時用。
--- BEGIN gen_reinforced.py：由 scripts/theme_shapes.json 產生（--check 比對），不要手改
+-- BEGIN gen_reinforced.py：由 scripts/theme_shapes.json 與 scripts/coworn_alt_map.json 產生（--check 比對），不要手改
 MDB.THEME_SOURCES = {
     ["Base.Bag_ALICE_BeltSus"] = { shape = "Bag_ALICE_BeltSus", themes = { "Olive", "Olive" } },
     ["Base.Bag_ALICE_BeltSus_Camo"] = { shape = "Bag_ALICE_BeltSus", themes = { "Olive" } },
@@ -103,6 +103,15 @@ MDB.THEME_SOURCES = {
     ["Base.Bag_ToolBag"] = { shape = "Bag_DuffelBag", themes = { "Navy" } },
     ["Base.Bag_WeaponBag"] = { shape = "Bag_DuffelBag", themes = { "Navy" } },
     ["Base.Bag_WorkerBag"] = { shape = "Bag_DuffelBag", themes = { "Navy" } },
+}
+
+MDB.COWORN_ALT = {
+    Bag_DuffelBag = { when = { "Bag_ALICEpack" }, attach = {
+        M = { s = 0.75, r = { { 0.802944, -0.396476, 0.445069 }, { 0.197939, 0.881682, 0.428319 }, { -0.562228, -0.255819, 0.78642 } }, t = { 0.198175, 0.034554, -0.069602 } },
+        F = { s = 0.75, r = { { 0.81674, -0.301788, 0.491792 }, { 0.076682, 0.901528, 0.425873 }, { -0.571887, -0.310116, 0.759456 } }, t = { 0.198705, 0.029204, -0.053079 } } } },
+    Bag_GolfBag = { when = { "Bag_ALICEpack" } },
+    Bag_RifleCaseCloth = { when = { "Bag_ALICEpack", "Bag_DuffelBag" } },
+    Bag_SheetSlingBag = { when = { "Bag_ALICEpack", "Bag_Satchel" } },
 }
 -- END gen_reinforced.py
 

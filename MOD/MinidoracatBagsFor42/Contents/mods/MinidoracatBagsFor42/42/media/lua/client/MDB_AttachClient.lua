@@ -5,6 +5,8 @@
 -- AttachmentEditorUI.lua:637-638 同樣做法）；ModelScript 每次 Lua 重載前都重新讀過，這裡照名稱找到就只改值。
 require "Hotbar/ISHotbarAttachDefinition"
 require "Hotbar/ISHotbar"
+require "TimedActions/ISAttachItemHotbar"
+require "TimedActions/ISUnequipAction"
 
 -- ===== 座標 =====
 -- 全部掛在 Bip01_BackPack（原版背包的掛點骨頭）。骨頭空間：+x 離開背部朝外、+y 角色左邊、+z 往上。
@@ -154,6 +156,16 @@ function MDB.attachTransform(anchor, pose)
     return off, { rx, ry, rz }
 end
 
+-- 低位掛點（家族有 low）：替代模型是包身的剛體變換 p' = s·R·p + t（骨頭空間，scripts/coworn_alt.py 算出、經 gen_reinforced.py
+-- 寫進 MDB.COWORN_ALT）。包面上的起點照這個變換搬；擺法位移是物品自己的尺寸，只轉不縮：s·R·起點 + R·(位置 − 起點) + t。朝向跟著轉
+function MDB.attachLow(anchor, off, rot, a)
+    local r, q, p = a.r, {}, {}
+    for i = 1, 3 do q[i] = off[i] - (1 - a.s) * anchor[i] end
+    for i = 1, 3 do p[i] = r[i][1] * q[1] + r[i][2] * q[2] + r[i][3] * q[3] + a.t[i] end
+    local rx, ry, rz = toEuler(mul(r, euler(rot[1], rot[2], rot[3])))
+    return p, { rx, ry, rz }
+end
+
 -- 找到同名掛點就只改值（Lua 重載時 model 腳本可能還是同一份），沒有才加
 local function upsert(ms, id, bone, off, rot, scale)
     local a = ms:getAttachmentById(id)
@@ -172,8 +184,10 @@ function MDB.installAttachClient()
     for sex, body in pairs({ M = "MaleBody", F = "FemaleBody" }) do
         local ms = sm:getModelScript(body)
         if ms then
-            MDB.eachAttachPose(function(fam, slot, pose)
-                local off, rot = MDB.attachTransform(ANCHOR[fam][sex][slot], POSE[pose])
+            MDB.eachAttachPose(function(fam, slot, pose, f, low)
+                local anchor = ANCHOR[f.name][sex][slot]
+                local off, rot = MDB.attachTransform(anchor, POSE[pose])
+                if low then off, rot = MDB.attachLow(anchor, off, rot, MDB.COWORN_ALT[f.low].attach[sex]) end
                 upsert(ms, MDB.attachModelId(fam, slot, pose), "Bip01_BackPack", off, rot, 1)   -- 參數傳齊：Kahlua 少傳的參數不一定是 nil（家族 pitfalls.md）
             end)
         end
@@ -206,6 +220,109 @@ function MDB.installAttachClient()
                 animset = "back", attachments = attachments })
         end
     end
+end
+
+-- 家族的背包現在是不是畫替代模型：照引擎同一套（PopTemplateManager.java:237-256），穿著的這件背包和另一件穿著物品的腳本
+-- BodyLocation 有 altModel 規則（MDB_FollowVanilla.lua 登記）。兩個位置都要在群組裡，不然 isAltModel 空指標（BodyLocationGroup.java:95-97）
+function MDB.isLowPose(chr, f)
+    local worn, group, bag = chr:getWornItems(), BodyLocations.getGroup("Human"), nil
+    for i = 0, worn:size() - 1 do
+        local it = worn:getItemByIndex(i)
+        for _, b in ipairs(f.bags) do
+            if it:getFullType() == "MinidoracatBags." .. b .. "_Reinforced" then bag = it end
+        end
+    end
+    local loc = bag and bag:getBodyLocation()
+    if not loc or not group:getLocation(loc) then return false end
+    for i = 0, worn:size() - 1 do
+        local it = worn:getItemByIndex(i)
+        local other = it ~= bag and it:getBodyLocation()
+        if other and group:getLocation(other) and group:isAltModel(other, loc) then return true end
+    end
+    return false
+end
+
+-- 掛點名稱照現在的擺法換成高或低位（家族有 low 的才換）
+local function poseSlot(chr, slot)
+    local p = MDB.ATTACH_LOW[slot]
+    if not p then return slot end
+    return MDB.isLowPose(chr, p.f) and p.low or p.high
+end
+
+-- 同 ID、不是同一件的另建物品：MP 分割畫面玩家加入時，伺服器對同一連線已在線的本機玩家再送一次連線回應（GameServer.java:2885-2895，
+-- 對自己是 bMe），照伺服器的掛點清單另建同 ID 物品掛上（ConnectedPacket.java:189-199）；之後原版照物件拿下（removeAttachedItem）拿不到它
+local function dropCopies(chr, item, p)
+    for _, name in ipairs({ p.high, p.low }) do
+        local cur = chr:getAttachedItem(name)
+        if cur and cur ~= item and cur:getID() == item:getID() then chr:setAttachedItem(name, nil) end
+    end
+end
+
+-- 掛上時照現在的擺法選高、低位掛點；MP 照掛點名稱同步（IsoGameCharacter.java:3575-3601，名稱在 shared 登記，伺服器也有）。
+-- 換擺法時掛件跟著換：穿脫後原版 refresh 把每件掛件重掛一次（ISHotbar.lua:529-540）；排隊中、從手上收回各見下面兩段。
+-- 讀檔不用另外處理：活人存檔不寫掛點清單（IsoGameCharacter.save、IsoPlayer.save；IsoGameCharacter.java:14814-14835 只有屍體封包用），
+-- MP 登入時伺服器剛從存檔讀出角色、連線回應的掛點清單是空的，進場後原版 update 照欄位定義補掛（ISHotbar.lua:257-258）就經過這裡。
+-- 後載入的 MOD 可能整個換掉 attachItem、不呼叫原本的（Alice's Weapon Sling 1.8 `AliceWeaponSling_ISHotbar.lua:281`，正式服有開），
+-- 檔案載入照 Mods= 順序（LuaManager.java:1152-1188）：建快捷列時發現被換掉就再包一次
+local wrapped
+local function wrapAttach()
+    local attachItem = ISHotbar.attachItem
+    wrapped = function(self, item, slot, slotIndex, slotDef, doAnim)
+        local to = poseSlot(self.chr, slot)
+        local r = attachItem(self, item, to, slotIndex, slotDef, doAnim)
+        -- 換名稱時，另一個名稱上的另建物品（見 dropCopies）不會被原位取代，不拿掉就畫兩份
+        local p = not doAnim and MDB.ATTACH_LOW[slot]
+        if p then dropCopies(self.chr, item, p) end
+        return r
+    end
+    ISHotbar.attachItem = wrapped
+end
+wrapAttach()
+
+-- 掛上動作排入時就記下名稱（ISHotbar.lua:349-360），先排穿背包、再排掛上時名稱會是舊的擺法：開始時照當下的擺法再選一次。
+-- 伺服器不用這個名稱，只有客戶端 setAttachedItem（ISAttachItemHotbar.lua 的 animEvent、perform）
+local start = ISAttachItemHotbar.start
+function ISAttachItemHotbar:start()
+    self.slot = poseSlot(self.character, self.slot)
+    return start(self)
+end
+
+-- 從手上收回快捷列時，原版照物品存的名稱掛回（ISUnequipAction.lua:64-67、:99-101）。MP 伺服器存的名稱可能是舊擺法（穿脫的
+-- refresh、讀檔後 update 補掛都只改本機），伺服器送回的整件同步（喝水等，ISDrinkFluidAction.lua:117 → InventoryItem.java:4421-4428）
+-- 會把它寫回這邊；掛著的由原版 update 補掛時經過包裝改回（ISHotbar.lua:257），手上的 update 不管（:255-256）：掛回前照現在的擺法再選
+local function reselect(self)
+    local m = self.item:getAttachedToModel()
+    if m and MDB.ATTACH_LOW[m] then self.item:setAttachedToModel(poseSlot(self.character, m)) end
+end
+local animEvent, perform = ISUnequipAction.animEvent, ISUnequipAction.perform
+function ISUnequipAction:animEvent(event, parameter)
+    if event == "attachConnect" then reselect(self) end
+    return animEvent(self, event, parameter)
+end
+function ISUnequipAction:perform()
+    reselect(self)
+    return perform(self)
+end
+
+-- Alice's Weapon Sling 掛上後 1–30 個 tick 內照掛上時的名稱再掛幾次（ISAttachItemHotbar_AliceWeaponSling.lua:201-232 →
+-- AliceWeaponSling_ISHotbar.lua:142-169，同時寫身上與物品欄位）。這段時間穿脫了背包（低 FPS 時 30 個 tick 比穿脫動作的 50 長），
+-- 會掛回舊擺法、原版 update 看名稱上有東西就不補：照現在的擺法再選
+local repairWrapped
+local function wrapAliceRepair()
+    local repair = AliceWeaponSling and AliceWeaponSling.repairHotbarItem
+    if not repair or repair == repairWrapped then return end
+    repairWrapped = function(hotbar, item, slotIndex, slotType, model)
+        local chr = hotbar and hotbar.chr
+        return repair(hotbar, item, slotIndex, slotType, chr and poseSlot(chr, model) or model)
+    end
+    AliceWeaponSling.repairHotbarItem = repairWrapped
+end
+
+local new = ISHotbar.new
+function ISHotbar:new(character)
+    if ISHotbar.attachItem ~= wrapped then wrapAttach() end
+    wrapAliceRepair()
+    return new(self, character)
 end
 
 -- 沒有欄位可掛時，原版把每個接受這個類型的定義各列一行（ISHotbar.lua:176-195）；每個家族同名的欄位各列一次，這裡去掉重複的行。

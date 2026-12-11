@@ -75,6 +75,87 @@ local function addAttach(list, seen, provided)
     end
 end
 
+-- 同穿換擺法（使用者 2026-12-11 定案）：MDB.COWORN_ALT（gen_reinforced.py 照 scripts/coworn_alt_map.json 產生）的形狀，
+-- 和觸發形狀能同時穿時（B42PackMule 把它移到別的位置），登記引擎原生的替代模型規則：同時穿著觸發位置的物品，
+-- 強化版就畫 XML 的 m_AltMaleModel／m_AltFemaleModel（PopTemplateManager.java:172-183、:237-256）。每個客戶端畫的時候自己判斷，
+-- 遠端玩家照收到的穿著重畫（SyncClothingPacket.java:220-227），不用同步。沒有別的 MOD 時強化版沒寫 BodyLocation，什麼都不登記。
+-- 引擎比的是兩件物品腳本的 BodyLocation，原版背包只寫 CanBeEquipped（Bag_ALICEpack），所以觸發位置上沒寫的物品補成同值
+-- （getAllItemsForBodyLocation 也收只寫 CanBeEquipped 的，LuaManager.java:11686-11707）；容器的穿脫、選單、殭屍穿衣、網路與存檔
+-- 都走 CanBeEquipped 或兩欄同值（逐條查過，見知識庫 reinforced.md「同穿換擺法」）。
+-- 位置上別的物品 XML 寫了空的 alt 標籤會讀成 ""（PZXmlUtil.parse 實測），觸發時整件畫不出來（PopTemplateManager.java:73-79）：
+-- 有這種物品就不登記那條，印一行警告。只寫 CanBeEquipped 的，位置是這次要登記、會補 BodyLocation 的規則的觸發位置（fills）時
+-- 也算：它可能被那條規則補成這個位置，看走訪順序（pairs 不固定）；沒人補的位置，引擎比腳本 BodyLocation（nil）就不會對它換。
+-- 規則重複登記不會多一條（BodyLocation.java:41-48），可以重複呼叫。
+local function blankAlt(sm, loc, fills)
+    for _, ft in ipairs(getAllItemsForBodyLocation(locId(loc))) do
+        local s = sm:getItem(ft)
+        local bl = s and s:getBodyLocation()
+        local here = bl and locId(bl) == locId(loc) or s and not bl and fills[locId(loc)]
+        local ci = here and s:getClothingItemAsset()
+        if ci and (ci:getAltMaleModel() == "" or ci:getAltFemaleModel() == "") then return ft end
+    end
+end
+
+local filledBy = {}   -- 補過 BodyLocation 的物品全名 → 補的位置：本來只寫 CanBeEquipped，之後的呼叫不能把這個值當成形狀被別的 MOD 移到那裡
+
+-- 規則是位置對位置，引擎分不出同一位置上的是哪一件：同一位置上的每個形狀都要有觸發落在那裡才登記（PackMule 的 Satchel1＋Satchel2
+-- 把斜背包和布製槍箱都移到 mule:sling，NewParams_Mule.lua:35-65），不然一個形狀的觸發會讓另一個換成替代模型、懸在沒穿的背包旁邊
+local function cowornAlt(sm)
+    local group, shapes = BodyLocations.getGroup("Human"), {}
+    for shape, c in pairs(MDB.COWORN_ALT) do   -- 形狀 → 它的位置與觸發位置（都在群組裡、觸發和自己不同位置）
+        local ft = MDB.themedId(shape, MDB.THEMES[1])
+        local loc = sm:getItem(ft):getBodyLocation()
+        if loc and filledBy[ft] == locId(loc) then loc = nil end
+        if loc and group:getLocation(loc) then
+            local t = {}
+            for _, trigger in ipairs(c.when) do
+                local tloc = instanceItem(MDB.themedId(trigger, MDB.THEMES[1])):canBeEquipped()
+                if tloc and locId(tloc) ~= locId(loc) and group:getLocation(tloc) then t[locId(tloc)] = tloc end
+            end
+            shapes[shape] = { loc = loc, t = t }
+        end
+    end
+    -- 先挑出這次要登記的（同位置的形狀都有這個觸發、還沒登記過），fills 只收這些規則會補 BodyLocation 的觸發位置
+    local todo, fills = {}, {}
+    for shape, s in pairs(shapes) do
+        local loc = s.loc
+        for id, tloc in pairs(s.t) do
+            local other
+            for o, so in pairs(shapes) do
+                if locId(so.loc) == locId(loc) and not so.t[id] then other = o end
+            end
+            if other then
+                print("[MinidoracatBagsFor42] coworn " .. shape .. ": not while wearing " .. id .. ", " .. other .. " shares "
+                    .. locId(loc) .. " without that trigger")
+            elseif not group:isAltModel(tloc, loc) then
+                todo[#todo + 1] = { shape = shape, loc = loc, id = id, tloc = tloc }
+                fills[id] = true
+            end
+        end
+    end
+    for _, r in ipairs(todo) do
+        if not group:isAltModel(r.tloc, r.loc) then   -- 同位置兩個形狀有同一個觸發：第二條已登記
+            local blank = blankAlt(sm, r.loc, fills)
+            if blank then
+                print("[MinidoracatBagsFor42] WARN coworn " .. r.shape .. ": " .. blank .. " has an empty alt model at " .. locId(r.loc)
+                    .. ", not registered")
+            else
+                local filled = 0
+                for _, ft in ipairs(getAllItemsForBodyLocation(r.id)) do
+                    local si = sm:getItem(ft)
+                    if si and not si:getBodyLocation() then
+                        si:DoParam("BodyLocation = " .. r.id)
+                        filledBy[ft], filled = r.id, filled + 1
+                    end
+                end
+                group:setAltModel(r.tloc, r.loc)
+                print("[MinidoracatBagsFor42] coworn " .. r.shape .. ": alt model at " .. locId(r.loc) .. " while wearing " .. r.id
+                    .. ", BodyLocation filled on " .. filled .. " items")
+            end
+        end
+    end
+end
+
 function MDB.followVanilla()
     local sm = getScriptManager()
     local done = {}
@@ -114,6 +195,7 @@ function MDB.followVanilla()
         end
         if added then print("[MinidoracatBagsFor42] reinforced " .. shape .. " attachments follow vanilla: " .. added) end
     end
+    cowornAlt(sm)
 end
 
 -- 開世界：先跟一次（PackMule、專用伺服器上的 Customizable Containers 這時已經改好），再把同一個函式接到兩個事件的最後面。

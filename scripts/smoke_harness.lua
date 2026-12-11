@@ -77,8 +77,12 @@ end
 function instanceItem() return { canBeEquipped = function() return nil end, getAttachmentsProvided = function() return nil end } end
 ISHotbarAttachDefinition = {}
 ISHotbar = { doMenuFromInventory = function() end }
+ISAttachItemHotbar = {}
+ISUnequipAction = {}
 package.loaded["Hotbar/ISHotbarAttachDefinition"] = true
 package.loaded["Hotbar/ISHotbar"] = true
+package.loaded["TimedActions/ISAttachItemHotbar"] = true
+package.loaded["TimedActions/ISUnequipAction"] = true
 
 -- ===== 測試工具 =====
 local failures = 0
@@ -139,13 +143,15 @@ for _, fn in ipairs({ "acceptLegacy", "acceptFirstAid", "acceptAmmo", "applyTier
                       "refreshBag", "onClientCommand", "onGameStart", "onCreatePlayer",
                       "addLoot", "reapplyLoot", "onZombieDead", "warnDuplicates", "opt",
                       "canWearFromFloor", "needsFloorWear", "onFillFloorWearMenu", "addSatchel2Location", "followVanilla", "onLoadedMapZones",
-                      "installAttach", "installAttachClient", "attachTransform", "eachAttachPose" }) do
+                      "installAttach", "installAttachClient", "attachTransform", "eachAttachPose", "attachLow", "isLowPose" }) do
     check(type(MDB[fn]) == "function", "MDB." .. fn .. " 存在")
 end
 local nThemed, nSources = 0, 0
 for _ in pairs(MDB.THEMED or {}) do nThemed = nThemed + 1 end
 for _ in pairs(MDB.THEME_SOURCES or {}) do nSources = nSources + 1 end
 check(nThemed == 44 and nSources == 80, string.format("載入時建好主題強化版對照：%d 種原版來源、%d 件主題強化版", nSources, nThemed))
+check(type(MDB.COWORN_ALT) == "table" and type(MDB.ATTACH_LOW) == "table" and next(MDB.ATTACH_LOW) ~= nil,
+    "載入時建好同穿換擺法的對照（MDB.COWORN_ALT）與高低位掛點互查表（MDB.ATTACH_LOW）")
 check(type(MDB_WearFromFloor) == "table" and MDB_WearFromFloor.Type == "MDB_WearFromFloor", "計時動作 MDB_WearFromFloor 是同名全域")
 check(humanGroup[1] == SATCHEL2 and ISWearClothing.WalkBodyLocations[1] == SATCHEL2,
     "載入時第二個側背包位置加進 Human 群組、可以邊走邊穿脫")

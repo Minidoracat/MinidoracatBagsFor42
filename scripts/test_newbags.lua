@@ -665,13 +665,24 @@ local function suite()
         end
         return x
     end
-    local function themedXml(x, th)
+    -- body＝主體 XML：同穿替代模型（使用者 2026-12-11）的形狀另在 m_FemaleModel 後面補 m_AltMaleModel、m_AltFemaleModel，
+    -- 值照 scripts/coworn_alt_map.json 的 models（來源男女模型 → 替代模型）；手持的不補
+    local function themedXml(x, th, body)
         local tex, first = "Clothes\\Bag\\MDB_" .. th.shape .. "_" .. th.theme, true
-        return (x:gsub("([ \t]*)<textureChoices>[^<]*</textureChoices>\r?\n", function(ind)
+        x = x:gsub("([ \t]*)<textureChoices>[^<]*</textureChoices>\r?\n", function(ind)
             if not first then return "" end
             first = false
             return ind .. "<textureChoices>" .. tex .. "</textureChoices>\n"
-        end))
+        end)
+        local block = body and readFile("scripts/coworn_alt_map.json"):match('"' .. th.shape .. '": (%b{})')
+        local models, alt = block and block:match('"models": (%b{})'), {}
+        if not models then return x end
+        for k, v in models:gmatch('"([^"]+)": "([^"]+)"') do alt[(k:gsub("\\\\", "\\"))] = (v:gsub("\\\\", "\\")) end
+        local m, f = x:match("<m_MaleModel>([^<]*)</m_MaleModel>"), x:match("<m_FemaleModel>([^<]*)</m_FemaleModel>")
+        return (x:gsub("([ \t]*)(<m_FemaleModel>[^<]*</m_FemaleModel>)", function(ind, line)
+            return ind .. line .. "\n" .. ind .. "<m_AltMaleModel>" .. tostring(alt[m]) .. "</m_AltMaleModel>\n"
+                .. ind .. "<m_AltFemaleModel>" .. tostring(alt[f]) .. "</m_AltFemaleModel>"
+        end, 1))
     end
     local function xmlMatches(name, vxml)
         local xml = readFile(MEDIA .. "clothing/clothingItems/" .. name .. ".xml", true)
@@ -747,7 +758,7 @@ local function suite()
         if not ok then reinFieldsOk = false end
         local vxml = v and xmlOf(src, v.fields.ClothingItem)
         if vxml and satchel then vxml = mirrored(vxml) end
-        if vxml and th then vxml = themedXml(vxml, th) end
+        if vxml and th then vxml = themedXml(vxml, th, true) end
         if not xmlMatches(ci, vxml) then reinXmlOk = false end
         for _, h in ipairs(th and v and HAND or {}) do
             local hand = v.fields[h[1]] and v.fields[h[1]]:match("^%S+")
@@ -2229,13 +2240,59 @@ local function suite()
             return state[ft]
         end
         local function loc(id) return id and setmetatable({}, { __tostring = function() return id end }) or nil end
-        -- 新世界：腳本回到檔案寫的值。a：全名 → AttachmentsProvided（「;」分隔，nil＝沒有）
-        local function world(a) state, params, attach = {}, {}, a end
+        -- 同穿換擺法用的引擎替身（BodyLocationGroup.java:28-38、:90-98；LuaManager.java:11686-11707）：getLocation 找不到回 nil，
+        -- isAltModel、setAltModel 的第一個位置不在群組就空指標；getAllItemsForBodyLocation 收有 ClothingItem、腳本目前的 BodyLocation
+        -- 或 CanBeEquipped 等於該位置的物品；alt 模型照 XML（本 MOD 或原版）：沒有標籤是 nil，空標籤是 ""（PZXmlUtil.parse 實測）。
+        -- cw.blank[全名] = "M"／"F"／true：假裝那件 XML 的男／女／兩個 alt 標籤是空的
+        local cw = { xml = {} }
+        cw.group = {
+            getLocation = function(_, l) return l ~= nil and cw.locs[tostring(l)] and {} or nil end,
+            isAltModel = function(self, a, b)
+                assert(self:getLocation(a), "NullPointerException: isAltModel " .. tostring(a))
+                return cw.rules[tostring(a) .. ">" .. tostring(b)] == true
+            end,
+            setAltModel = function(self, a, b)
+                assert(self:getLocation(a), "NullPointerException: setAltModel " .. tostring(a))
+                cw.calls = cw.calls + 1
+                cw.rules[tostring(a) .. ">" .. tostring(b)] = true
+            end,
+        }
+        BodyLocations = { getGroup = function(name) assert(name == "Human"); return cw.group end }
+        function cw.asset(ft)
+            local ci = (SCRIPT_BLOCKS[ft] or VAN.items[ft]).fields.ClothingItem
+            if not ci then return nil end
+            if cw.xml[ci] == nil then
+                local text = readFile((ft:find("MinidoracatBags.", 1, true) == 1 and MEDIA or PZ) .. "clothing/clothingItems/" .. ci .. ".xml", true)
+                local function tag(n) return text:find("<" .. n .. "%s*/>") and "" or text:match("<" .. n .. ">(.-)</" .. n .. ">") end
+                cw.xml[ci] = text and { tag("m_AltMaleModel"), tag("m_AltFemaleModel") } or false
+            end
+            local x, b = cw.xml[ci], cw.blank[ft]
+            return x and {
+                getAltMaleModel = function() return (b == true or b == "M") and "" or x[1] end,
+                getAltFemaleModel = function() return (b == true or b == "F") and "" or x[2] end,
+            } or nil
+        end
+        function getAllItemsForBodyLocation(id)
+            local out = {}
+            for _, src in ipairs({ SCRIPT_BLOCKS, VAN.items }) do
+                for ft, b in pairs(src) do
+                    if (b.fields.ClothingItem or "") ~= "" and (st(ft).bl == id or st(ft).eq == id) then out[#out + 1] = ft end
+                end
+            end
+            return out
+        end
+        -- 新世界：腳本回到檔案寫的值，Human 群組只有原版與本 MOD 的位置。a：全名 → AttachmentsProvided（「;」分隔，nil＝沒有）
+        local function world(a)
+            state, params, attach = {}, {}, a
+            cw.locs = { ["base:back"] = true, ["base:satchel"] = true, [SATCHEL2] = true, ["base:webbing"] = true }
+            cw.rules, cw.calls, cw.blank = {}, 0, {}
+        end
         local function fakeSM()
             return { getItem = function(_, ft)
                 if not (SCRIPT_BLOCKS[ft] or VAN.items[ft]) then return nil end
                 return {
                     getBodyLocation = function() return loc(st(ft).bl) end,
+                    getClothingItemAsset = function() return cw.asset(ft) end,
                     DoParam = function(_, p)
                         local k, v = p:match("^(%w+) = (.+)$")
                         params[ft] = params[ft] or {}
@@ -2452,6 +2509,208 @@ local function suite()
         check("PackMule webbing: only Webbing5 (tarp small frame pack, not the crafted one) -> reinforced small frame pack still gets webbing",
             run(MDB.followVanilla) and attachOnly({ Bag_CraftedFramepack_Small = W, Bag_CraftedFramepack_Large = "BedrollBottom;" .. W,
                 Bag_CraftedFramepack_Large2 = "BedrollBottom;" .. W, Bag_CraftedFramepack_Large3 = "BedrollBottom;" .. W }))
+
+        -- 同穿換擺法（使用者 2026-12-11）：B42PackMule 把行李袋、高爾夫球袋（Back1）、布製槍箱（Back2）、斜背包（Satchel1）移到
+        -- 自己的位置，可以和背包同時穿。強化版這 4 款登記引擎的替代模型規則「觸發位置>物品位置」，觸發位置上沒寫 BodyLocation 的
+        -- 物品補成和 CanBeEquipped 同值。上面的情境沒把 PackMule 的位置放進 Human 群組，什麼都不登記。
+        -- 自成一個函式：suite() 的 local 到這裡剛好 200 個（Lua 上限），函式內的另外算
+        ;(function()
+            local MULE = { "mule:back_extra1", "mule:back_extra2", "mule:back_extra3", "mule:sling" }
+            local function mule(...)   -- PackMule 載入：它的位置進 Human 群組，再照選項移原版（NewParams_Mule.lua）
+                world()
+                -- 新世界的 Lua 重新載入：模組層的狀態（補過的位置）歸零；換掉上一份登記的開世界處理器，處理器數不變
+                Events.OnLoadedMapZones.Remove(MDB.onLoadedMapZones)
+                loadLua("FOLLOW")
+                for _, id in ipairs(MULE) do cw.locs[id] = true end
+                for _, f in ipairs({ ... }) do f() end
+            end
+            local function back1()
+                mod("Base.Bag_DuffelBag", "mule:back_extra1", "mule:back_extra1")
+                mod("Base.Bag_GolfBag", "mule:back_extra3", "mule:back_extra3")
+            end
+            local function back2() mod("Base.Bag_RifleCaseCloth", "mule:back_extra2", "mule:back_extra2") end
+            local function satchel2() mod("Base.Bag_RifleCaseCloth", "mule:sling", "mule:sling") end
+            local function satchel1()
+                mod("Base.Bag_SheetSlingBag", "mule:sling", "mule:sling")
+                mod("Base.Bag_FishingBasket", "mule:sling", "mule:sling")
+            end
+            local function rules()
+                local t = {}
+                for k in pairs(cw.rules) do t[#t + 1] = k end
+                table.sort(t)
+                return table.concat(t, ",")
+            end
+            local function printed(s)
+                for _, l in ipairs(env.printed) do if l:find(s, 1, true) then return true end end
+                return false
+            end
+            -- followed：跟隨的形狀 → 位置（兩欄都 DoParam 成它）；at：補欄位的觸發位置。其餘被 DoParam 的物品都只補了 BodyLocation、
+            -- 值是它的 CanBeEquipped、腳本本來沒寫；每個觸發位置至少補一件，補完那個位置上能穿、有 ClothingItem 的都有 BodyLocation
+            local function filled(followed, at)
+                local want, n = {}, {}
+                for shape, l in pairs(followed) do themed(want, shape, l, l) end
+                for ft, p in pairs(params) do
+                    local w = want[ft]
+                    if w then
+                        if p.CanBeEquipped ~= w[1] or p.BodyLocation ~= w[2] then return false end
+                        want[ft] = nil
+                    else
+                        local b = SCRIPT_BLOCKS[ft] or VAN.items[ft]
+                        if next(p, next(p)) or not at[p.BodyLocation or ""] or st(ft).eq ~= p.BodyLocation or b.fields.BodyLocation then return false end
+                        n[p.BodyLocation] = (n[p.BodyLocation] or 0) + 1
+                    end
+                end
+                if next(want) then return false end
+                for id in pairs(at) do
+                    if not n[id] then return false end
+                    for _, ft in ipairs(getAllItemsForBodyLocation(id)) do
+                        if not st(ft).bl then return false end
+                    end
+                end
+                return true
+            end
+            mule()
+            check("coworn: PackMule loaded, options off -> nothing moved, no alt rule, no DoParam",
+                run(MDB.followVanilla) and cw.calls == 0 and next(params) == nil)
+            mule(back1, back2)
+            check("coworn: PackMule Back1+Back2 -> duffel, golf bag, gun case switch with a back item; gun case also with the duffel (4 rules)",
+                run(MDB.followVanilla) and cw.calls == 4 and rules() ==
+                "base:back>mule:back_extra1,base:back>mule:back_extra2,base:back>mule:back_extra3,mule:back_extra1>mule:back_extra2")
+            check("coworn: Back1+Back2 -> back items without BodyLocation get base:back (vanilla ALICE pack, reinforced ALICE, day pack), nothing else",
+                filled({ Bag_DuffelBag = "mule:back_extra1", Bag_GolfBag = "mule:back_extra3", Bag_RifleCaseCloth = "mule:back_extra2" },
+                    { ["base:back"] = true })
+                and params["Base.Bag_ALICEpack"] ~= nil and params[MDB.themedId("Bag_ALICEpack", "Navy")] ~= nil
+                and params["MinidoracatBags.DayPack_Navy"] ~= nil)
+            params, env.printed = {}, {}
+            check("coworn: called again (OnSpawnRegionsLoaded, OnLoad) -> no new rule, no DoParam, no warning",
+                run(MDB.followVanilla) and cw.calls == 4 and next(params) == nil and not printed("WARN"))
+            mule(back1)
+            run(MDB.followVanilla)
+            env.printed = {}
+            check("coworn: Back1 only, called again -> the gun case left at base:back (BodyLocation filled by us, not moved) is no shape there: same rules, no warning",
+                run(MDB.followVanilla) and rules() == "base:back>mule:back_extra1,base:back>mule:back_extra3" and not printed("WARN"))
+            -- 只寫 CanBeEquipped、alt 是空標籤的物品被別的 MOD 移到行李袋的位置：那個位置有規則會補 BodyLocation 時才擋
+            local function tarp()
+                mod("Base.Bag_CrudeTarpBag", "mule:back_extra1")
+                cw.blank["Base.Bag_CrudeTarpBag"] = true
+                env.printed = {}
+            end
+            mule(back1)
+            tarp()
+            check("coworn: Back1 only, an item with only CanBeEquipped and an empty alt tag at the duffel's location -> no rule fills that location (the engine compares the nil BodyLocation): duffel rule kept",
+                run(MDB.followVanilla) and rules() == "base:back>mule:back_extra1,base:back>mule:back_extra3" and not printed("WARN"))
+            -- 形狀的處理先後照 pairs，引擎（Kahlua）和這裡的順序不同：照鍵排序正反各跑一次
+            local rawPairs = pairs
+            local function inOrder(desc)
+                pairs = function(t)
+                    local ks = {}
+                    for k in rawPairs(t) do ks[#ks + 1] = k end
+                    table.sort(ks, function(a, b) if desc then return tostring(a) > tostring(b) end return tostring(a) < tostring(b) end)
+                    local i = 0
+                    return function() i = i + 1; if ks[i] ~= nil then return ks[i], t[ks[i]] end end
+                end
+                local ok = run(MDB.followVanilla)
+                pairs = rawPairs
+                return ok
+            end
+            for _, desc in ipairs({ false, true }) do
+                local order = desc and "shapes in descending order" or "shapes in ascending order, duffel checked before the gun case fills"
+                mule(back1, back2)
+                tarp()
+                check("coworn: Back1+Back2, the same item -> the gun case rule fills the duffel's location: duffel rule skipped with a warning (" .. order .. ")",
+                    inOrder(desc) and printed("WARN coworn Bag_DuffelBag: Base.Bag_CrudeTarpBag") and rules() ==
+                    "base:back>mule:back_extra2,base:back>mule:back_extra3,mule:back_extra1>mule:back_extra2")
+                mule(back1, satchel1, satchel2)
+                tarp()
+                check("coworn: Back1+Satchel1+Satchel2, the same item -> the gun case rule that would fill the duffel's location is skipped (shares mule:sling), nothing fills it: duffel rule kept, no warning (" .. order .. ")",
+                    inOrder(desc) and not printed("WARN") and rules() == "base:back>mule:back_extra1,base:back>mule:back_extra3,base:back>mule:sling")
+            end
+            mule(satchel1)
+            check("coworn: PackMule Satchel1 -> sling bag switches with a back item or the left satchel (satchel2); satchels there get BodyLocation",
+                run(MDB.followVanilla) and rules() == "base:back>mule:sling," .. SATCHEL2 .. ">mule:sling"
+                and filled({ Bag_SheetSlingBag = "mule:sling", Bag_FishingBasket = "mule:sling" }, { ["base:back"] = true, [SATCHEL2] = true })
+                and params[MDB.themedId("Bag_Satchel", "Olive")].BodyLocation == SATCHEL2)
+            mule(satchel1)
+            cw.locs[SATCHEL2] = nil
+            check("coworn: satchel2 not in the Human group -> only the back rule, no error",
+                run(MDB.followVanilla) and rules() == "base:back>mule:sling")
+            mule(back1, satchel1, satchel2)
+            env.printed = {}
+            check("coworn: PackMule Back1+Satchel1+Satchel2 -> sling bag and gun case share mule:sling, only their common trigger (a back item) registered once, the others skipped with a note",
+                run(MDB.followVanilla) and rules() == "base:back>mule:back_extra1,base:back>mule:back_extra3,base:back>mule:sling" and cw.calls == 3
+                and printed("coworn Bag_SheetSlingBag: not while wearing " .. SATCHEL2 .. ", Bag_RifleCaseCloth shares mule:sling")
+                and printed("coworn Bag_RifleCaseCloth: not while wearing mule:back_extra1, Bag_SheetSlingBag shares mule:sling"))
+            mule(back1, back2)
+            cw.blank["Base.Bag_DuffelBag"] = "F"
+            env.printed = {}
+            check("coworn: another item at the duffel's location has an empty alt tag (it would vanish) -> duffel rule skipped with a warning, others kept",
+                run(MDB.followVanilla) and printed("WARN coworn Bag_DuffelBag: Base.Bag_DuffelBag") and rules() ==
+                "base:back>mule:back_extra2,base:back>mule:back_extra3,mule:back_extra1>mule:back_extra2")
+            mule()
+            mod("Base.Bag_DuffelBag", "base:back", "base:back")
+            env.printed = {}
+            check("coworn: duffel moved to its own trigger location (base:back) -> no rule, and not because of the empty-alt guard (no warning)",
+                run(MDB.followVanilla) and cw.calls == 0 and not printed("WARN"))
+            world()
+            back1(); back2()
+            check("coworn: PackMule's locations not in the Human group -> no rule, no BodyLocation filled",
+                run(MDB.followVanilla) and cw.calls == 0 and exact(themed(themed(themed({}, "Bag_DuffelBag", "mule:back_extra1", "mule:back_extra1"),
+                    "Bag_GolfBag", "mule:back_extra3", "mule:back_extra3"), "Bag_RifleCaseCloth", "mule:back_extra2", "mule:back_extra2")))
+            mule()
+            cw.locs[CCW] = true
+            cc(CCW)
+            check("coworn: Customizable Containers moves the chest rig -> no rule (the scout chest rig keeps its own jacket alt)",
+                run(MDB.followVanilla) and cw.calls == 0)
+            -- 資料：形狀與觸發照使用者 2026-12-11 定案（行李袋、高爾夫球袋穿背包時；槍箱穿背包或行李袋時；斜背包穿背包或左側側背包時）
+            local TRIG = { Bag_DuffelBag = "Bag_ALICEpack", Bag_GolfBag = "Bag_ALICEpack", Bag_RifleCaseCloth = "Bag_ALICEpack,Bag_DuffelBag",
+                Bag_SheetSlingBag = "Bag_ALICEpack,Bag_Satchel" }
+            local trigOk, n = true, 0
+            for shape, c in pairs(MDB.COWORN_ALT) do
+                n = n + 1
+                if TRIG[shape] ~= table.concat(c.when, ",") then trigOk = false end
+                for _, t in ipairs(c.when) do if not SCRIPT_BLOCKS[MDB.themedId(t, "Navy")] then trigOk = false end end
+            end
+            check("coworn: MDB.COWORN_ALT has the 4 decided shapes and triggers", trigOk and n == 4)
+            -- 行李袋的低位掛點變換：0.75 倍、R 是旋轉（正交、det +1）
+            local rigid = true
+            for _, sex in ipairs({ "M", "F" }) do
+                local a = MDB.COWORN_ALT.Bag_DuffelBag.attach[sex]
+                local r = a.r
+                for i = 1, 3 do
+                    for j = 1, 3 do
+                        local d = r[1][i] * r[1][j] + r[2][i] * r[2][j] + r[3][i] * r[3][j]
+                        if math.abs(d - (i == j and 1 or 0)) > 1e-4 then rigid = false end
+                    end
+                end
+                local det = r[1][1] * (r[2][2] * r[3][3] - r[2][3] * r[3][2]) - r[1][2] * (r[2][1] * r[3][3] - r[2][3] * r[3][1])
+                    + r[1][3] * (r[2][1] * r[3][2] - r[2][2] * r[3][1])
+                if math.abs(det - 1) > 1e-4 or a.s ~= 0.75 or #a.t ~= 3 then rigid = false end
+            end
+            check("coworn: duffel low attachment transform is 0.75x times a rotation, for both sexes", rigid)
+            -- 強化版 XML：剛好這 4 款兩個主題的主體 XML 指向同穿的替代模型（手持 XML 沒有；偵察胸掛照原版胸掛本來就有自己的 alt），
+            -- 男女不同檔、檔名大小寫和檔案一致（Linux 分大小寫）
+            local models = {}
+            for _, p in ipairs(listFiles(MEDIA .. "models_X/Skinned/BackPacks/", "*.X")) do models[p:match("([^\\/]+)$")] = true end
+            local want, xmlOk = {}, true
+            for shape in pairs(MDB.COWORN_ALT) do
+                for _, t in ipairs(MDB.THEMES) do want[SCRIPT_BLOCKS[MDB.themedId(shape, t)].fields.ClothingItem] = true end
+            end
+            for _, p in ipairs(listFiles(MEDIA .. "clothing/clothingItems/", "*.xml")) do
+                local name, text = p:match("([^\\/]+)%.xml$"), readFile(p)
+                local m, f = text:match("<m_AltMaleModel>(.-)</m_AltMaleModel>"), text:match("<m_AltFemaleModel>(.-)</m_AltFemaleModel>")
+                if want[name] then
+                    want[name] = nil
+                    if not m or not f or m == f then xmlOk = false
+                    else
+                        for _, v in ipairs({ m, f }) do
+                            local file = v:match("^media\\models_X\\Skinned\\BackPacks\\([%w_]+%.X)$")
+                            if not file or not models[file] then xmlOk = false end
+                        end
+                    end
+                elseif (m or ""):find("_Low.X", 1, true) or (f or ""):find("_Low.X", 1, true) then xmlOk = false end
+            end
+            check("coworn: only the 8 reinforced body XMLs use the low models, male and female files exist with the exact case", xmlOk and next(want) == nil)
+        end)()
     end
 
     -- 9. 放入限制（原版物品的真實 tag 與分類）
@@ -2963,6 +3222,31 @@ if arg and arg[1] == "--mutants" then
         { name = "跟隨：掛在 OnInitGlobalModData", file = "FOLLOW", from = "Events.OnLoadedMapZones.Add", to = "Events.OnInitGlobalModData.Add" },
         { name = "跟隨：沒掛事件", file = "FOLLOW", from = "Events.OnLoadedMapZones.Add(MDB.onLoadedMapZones)", to = "" },
         { name = "跟隨：開世界時沒先跟一次", file = "FOLLOW", from = "function MDB.onLoadedMapZones()\n    MDB.followVanilla()\n", to = "function MDB.onLoadedMapZones()\n" },
+        { name = "同穿：沒登記規則", file = "FOLLOW", from = "                group:setAltModel(r.tloc, r.loc)\n", to = "" },
+        { name = "同穿：規則兩個位置反了", file = "FOLLOW", from = "group:setAltModel(r.tloc, r.loc)", to = "group:setAltModel(r.loc, r.tloc)" },
+        { name = "同穿：沒補 BodyLocation", file = "FOLLOW", from = 'si:DoParam("BodyLocation = " .. r.id)\n', to = "\n" },
+        { name = "同穿：已有 BodyLocation 也補", file = "FOLLOW", from = "if si and not si:getBodyLocation() then", to = "if si then" },
+        { name = "同穿：不看觸發位置在不在群組", file = "FOLLOW", from = " and group:getLocation(tloc) then", to = " then" },
+        { name = "同穿：不看物品位置在不在群組", file = "FOLLOW", from = "if loc and group:getLocation(loc) then", to = "if loc then" },
+        { name = "同穿：空 alt 照登記", file = "FOLLOW", from = "if blank then", to = "if false then" },
+        { name = "同穿：空 alt 只看男生", file = "FOLLOW", from = 'ci:getAltMaleModel() == "" or ci:getAltFemaleModel() == ""', to = 'ci:getAltMaleModel() == ""' },
+        { name = "同穿：空 alt 看觸發位置", file = "FOLLOW", from = "local blank = blankAlt(sm, r.loc, fills)", to = "local blank = blankAlt(sm, r.tloc, fills)" },
+        { name = "同穿：被同位置擋下的規則也算會補", file = "FOLLOW", from = "            if other then\n", to = "            fills[id] = true\n            if other then\n" },
+        { name = "同穿：只看第一個觸發", file = "FOLLOW", from = "for _, trigger in ipairs(c.when) do", to = "for _, trigger in ipairs({ c.when[1] }) do" },
+        { name = "同穿：位置相同也登記", file = "FOLLOW", from = "tloc and locId(tloc) ~= locId(loc) and", to = "tloc and" },
+        { name = "同穿：重複登記", file = "FOLLOW", from = "        if not group:isAltModel(r.tloc, r.loc) then", to = "        if true then" },
+        { name = "同穿：同位置的形狀沒互查", file = "FOLLOW", from = "if other then", to = "if false then" },
+        { name = "同穿：同位置互查只看自己", file = "FOLLOW", from = "if locId(so.loc) == locId(loc) and not so.t[id] then", to = "if o == shape and not so.t[id] then" },
+        { name = "同穿：自己補的位置當成形狀被移過去", file = "FOLLOW", from = "        if loc and filledBy[ft] == locId(loc) then loc = nil end\n", to = "" },
+        { name = "同穿：沒記補過的位置", file = "FOLLOW", from = "filledBy[ft], filled = r.id, filled + 1", to = "filled = filled + 1" },
+        { name = "同穿：空 alt 不看只寫 CanBeEquipped 的", file = "FOLLOW", from = " or s and not bl and fills[locId(loc)]", to = "" },
+        { name = "同穿：只寫 CanBeEquipped 的不看位置會不會補", file = "FOLLOW", from = "s and not bl and fills[locId(loc)]", to = "s and not bl" },
+        { name = "同穿：觸發位置讀腳本的 BodyLocation", file = "FOLLOW",
+          from = "local tloc = instanceItem(MDB.themedId(trigger, MDB.THEMES[1])):canBeEquipped()",
+          to = "local tloc = sm:getItem(MDB.themedId(trigger, MDB.THEMES[1])):getBodyLocation()" },
+        { name = "同穿：followVanilla 沒呼叫", file = "FOLLOW", from = "    cowornAlt(sm)\n", to = "" },
+        { name = "同穿：槍箱少了行李袋觸發", file = "UPG", from = 'Bag_RifleCaseCloth = { when = { "Bag_ALICEpack", "Bag_DuffelBag" } }',
+          to = 'Bag_RifleCaseCloth = { when = { "Bag_ALICEpack" } }' },
         { name = "跟隨：載入檔案時就接 OnSpawnRegionsLoaded、OnLoad（會排在對方前面）", file = "FOLLOW",
           from = "function MDB.onLoadedMapZones()\n    MDB.followVanilla()\n    Events.OnSpawnRegionsLoaded.Add(MDB.followVanilla)\n    Events.OnLoad.Add(MDB.followVanilla)\nend\n",
           to = "function MDB.onLoadedMapZones()\n    MDB.followVanilla()\nend\nEvents.OnSpawnRegionsLoaded.Add(MDB.followVanilla)\nEvents.OnLoad.Add(MDB.followVanilla)\n" },

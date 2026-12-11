@@ -5,6 +5,7 @@
     uv run scripts/gen_reinforced.py                     寫入
     uv run scripts/gen_reinforced.py --check             只比對，已提交的檔案和產生結果不同就列出並回 1（遊戲更新後重核用）
     uv run scripts/gen_reinforced.py --mirror-map PATH   側背包鏡像對照檔改用 PATH（預設 scripts/satchel_mirror_map.json）
+    uv run scripts/gen_reinforced.py --coworn-map PATH   同穿替代模型對照檔改用 PATH（預設 scripts/coworn_alt_map.json）
     uv run scripts/gen_reinforced.py --print NAME        只印出檔名為 NAME 的產生結果，不寫檔（測試用）
 
 兩種強化版：
@@ -17,6 +18,8 @@
   - 名稱＝主題詞照本 MOD 7 款的寫法與語序（THEME_WORDS）＋代表款的原版名稱＋強化標記。
   - MDB_Upgrade.lua 的 MDB.THEME_SOURCES（BEGIN／END 之間）照清單檔的 theme_by_source 產生：升級時照包的顏色選主題；
     原版換穿法的另一面記成 pair，換穿過前後的腰包還原時用。
+  - 同穿替代模型對照檔（scripts/coworn_alt_map.json，由 scripts/coworn_alt.py 產生）：表裡形狀的主體 XML 補上
+    m_AltMaleModel／m_AltFemaleModel，並於 MDB_Upgrade.lua 產生區段寫入 MDB.COWORN_ALT（觸發形狀與行李袋掛點變換）。
 - 本 MOD 的 18 件：來源表是 MDB_Upgrade.lua 的 MDB.REINFORCED_SOURCES，一款一件 MinidoracatBags.<名稱>_Reinforced，
   欄位照來源（圖示、地面模型、手持模型、放入限制都照抄）。
 兩種都改這些：
@@ -37,10 +40,12 @@
 MDB_Reinforced.txt 另有還原、「已升級背包改成強化版」、換主題三條配方；MDB_Recipes.txt 三條升級配方的背包清單補上強化版。
 """
 import json
+import math
 import os
 import re
 import sys
 import uuid
+import xml.etree.ElementTree as ET
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MEDIA = os.path.join(REPO, "MOD", "MinidoracatBagsFor42", "Contents", "mods", "MinidoracatBagsFor42", "42", "media")
@@ -54,6 +59,7 @@ GUID_NS = uuid.UUID("5a0d3c1e-6b7f-4c52-9f1e-4d42b0a7c3e1")   # 固定命名空�
 SATCHEL = "base:satchel"
 SATCHEL2 = "minidoracatbags:satchel2"   # 和 registries.lua、MDB_BodyLocations.lua 同一個 ID
 DEFAULT_MIRROR_MAP = os.path.join(REPO, "scripts", "satchel_mirror_map.json")
+DEFAULT_COWORN_MAP = os.path.join(REPO, "scripts", "coworn_alt_map.json")
 SHAPES = os.path.join(REPO, "scripts", "theme_shapes.json")
 THEMES = ("Navy", "Olive")
 HANDS = (("ReplaceInPrimaryHand", "_RHand"), ("ReplaceInSecondHand", "_LHand"))
@@ -102,6 +108,7 @@ RECIPES = os.path.join(MEDIA, "scripts", "MDB_Recipes.txt")
 GUIDTABLE = os.path.join(MEDIA, "fileGuidTable.xml")
 TRANSLATE = os.path.join(MEDIA, "lua", "shared", "Translate")
 UPGRADE_LUA = os.path.join(MEDIA, "lua", "shared", "MDB_Upgrade.lua")
+ATTACH_LUA = os.path.join(MEDIA, "lua", "shared", "MDB_Attach.lua")
 LUA_BEGIN = "-- BEGIN gen_reinforced.py"
 LUA_END = "-- END gen_reinforced.py"
 OWN_XML = re.compile(r"^MDB_\w+" + SUFFIX + r"(_[RL]Hand)?\.xml$")
@@ -262,6 +269,76 @@ def load_mirror_map(path):
     return data
 
 
+def clothing_models(xml):
+    """clothingItem 直屬的 m_MaleModel、m_FemaleModel 的值（註解、CDATA、子元素裡的不算）；不是剛好各一個、或元素裡有子元素回 None。"""
+    root = ET.fromstring(xml)
+    found = [root.findall(t) for t in ("m_MaleModel", "m_FemaleModel")]
+    if root.tag != "clothingItem" or any(len(f) != 1 or len(f[0]) for f in found):
+        return None
+    return tuple(f[0].text or "" for f in found)
+
+
+def load_coworn_map(path, shapes, blocks):
+    """載入同穿替代模型對照檔並檢查形狀、觸發形狀、模型鍵與檔案都存在；回傳 (原表, {形狀: (男 alt, 女 alt)})。"""
+    if not os.path.isfile(path):
+        sys.exit(f"{path}: 找不到同穿替代模型對照檔（先跑 uv run scripts/coworn_alt.py）")
+    data = json.loads(read(path))
+    if not isinstance(data, dict):
+        sys.exit(f"{path}: 頂層要是物件")
+    shape_map = {s["key"]: s for s in shapes}
+    alt_by_shape = {}
+    for key, entry in data.items():
+        if key not in shape_map:
+            sys.exit(f"{path}: {key} 不是 theme_shapes.json 的形狀 key")
+        if not isinstance(entry, dict) or not isinstance(entry.get("models"), dict) or not isinstance(entry.get("when"), list) or not entry["when"]:
+            sys.exit(f"{path}: {key} 缺少合法的 models 或 when")
+        bad_when = [w for w in entry["when"] if w not in shape_map]
+        if bad_when:
+            sys.exit(f"{path}: {key} 的 when 含不存在的形狀 {bad_when}")
+        models = entry["models"]
+        if not all(isinstance(k, str) and isinstance(v, str) for k, v in models.items()):
+            sys.exit(f"{path}: {key} 的 models 鍵與值都要是字串")
+        if "attach" in entry:
+            bad = coworn_attach_error(entry["attach"])
+            if bad:
+                sys.exit(f"{path}: {key} 的 attach {bad}")
+        missing = [v for v in models.values() if not model_file_exists(v)]
+        if missing:
+            sys.exit(f"{path}: {key} 找不到替代模型 {missing}")
+        rep = shape_map[key]["representative"]
+        ci = top_fields(blocks[rep])["ClothingItem"]
+        _, xml = source_xml(rep, ci)
+        models_mf = clothing_models(xml)
+        if not models_mf:
+            sys.exit(f"{path}: {key} 代表款 {ci}.xml 的 clothingItem 底下不是剛好一個 m_MaleModel、一個 m_FemaleModel")
+        if set(models) != set(models_mf):
+            sys.exit(f"{path}: {key} 的 models 鍵 {sorted(models)} 要剛好等於代表款 XML 的男女模型 {sorted(set(models_mf))}")
+        alt_by_shape[key] = (models[models_mf[0]], models[models_mf[1]])
+    # MDB_Attach.lua 的掛點家族寫 low = "<形狀>"：客戶端照那個形狀的 attach 換算低位掛點，整個缺了安裝會在 nil 上停住
+    for key in re.findall(r'\blow\s*=\s*"(\w+)"', read(ATTACH_LUA)):
+        if "attach" not in data.get(key, {}):
+            sys.exit(f"{path}: {key} 是 MDB_Attach.lua 低位掛點的來源，要有 attach")
+    return data, alt_by_shape
+
+
+def coworn_attach_error(attach):
+    """掛點變換要男女都有：有限數的 s、3×3 的 r、三個數的 t（客戶端 MDB.attachLow 兩個性別都會用）；合格回 None。"""
+    if not isinstance(attach, dict) or set(attach) != {"M", "F"}:
+        return f"要剛好有 M、F 兩個性別，現在是 {sorted(attach) if isinstance(attach, dict) else type(attach).__name__}"
+
+    def num(x):
+        return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+    def vec(v):
+        return isinstance(v, list) and len(v) == 3
+
+    for sex, a in sorted(attach.items()):
+        if not (isinstance(a, dict) and num(a.get("s")) and vec(a.get("r")) and all(vec(row) and all(map(num, row)) for row in a["r"])
+                and vec(a.get("t")) and all(map(num, a["t"]))):
+            return f"{sex} 要有有限數的 s、3×3 的 r、三個數的 t"
+    return None
+
+
 def source_xml(full, ci):
     p = os.path.join(MOD_CLOTHING if full.startswith(MODULE + ".") else PZ_CLOTHING, f"{ci}.xml")
     if not os.path.isfile(p):
@@ -273,8 +350,9 @@ def texture_choices(xml):
     return re.findall(r"<textureChoices>([^<]*)</textureChoices>", xml)
 
 
-def clothing_xml(name, p, xml, satchel, mirror, used, texture=None):
-    """照來源 XML 換 GUID；satchel 照鏡像對照檔換男女模型；texture 不是 None 時貼圖換成只有這一張"""
+def clothing_xml(name, p, xml, satchel, mirror, used, texture=None, alt=None):
+    """照來源 XML 換 GUID；satchel 照鏡像對照檔換男女模型；alt=(男, 女) 時補上 m_AltMaleModel／m_AltFemaleModel；
+    texture 不是 None 時貼圖換成只有這一張"""
     guid = str(uuid.uuid5(GUID_NS, name))
     xml, n = re.subn(r"<m_GUID>[^<]*</m_GUID>", f"<m_GUID>{guid}</m_GUID>", xml)
     if n != 1:
@@ -286,6 +364,40 @@ def clothing_xml(name, p, xml, satchel, mirror, used, texture=None):
                 return f"<{m.group(1)}>{mirror[m.group(2)]}</{m.group(1)}>"
             return m.group(0)
         xml = re.sub(r"<(m_MaleModel|m_FemaleModel)>([^<]*)</\1>", swap, xml)
+    if alt is not None:
+        alt_m, alt_f = alt
+
+        def alt_ok(s):
+            # 字面替換可能換到註解、CDATA、處理指令或子元素裡（那些不是 clothingItem 的元素）：解析結果，
+            # 根是 clothingItem，每個 alt 元素整份只有一個、是它的直屬子元素、值對
+            root = ET.fromstring(s)
+            return root.tag == "clothingItem" and all(
+                [e.text for e in root.iter(t)] == [v] and root.find(t) is not None
+                for t, v in (("m_AltMaleModel", alt_m), ("m_AltFemaleModel", alt_f)))
+        insert = []
+        for tag, val in (("m_AltMaleModel", alt_m), ("m_AltFemaleModel", alt_f)):
+            # 只認沒有這個元素，或成對空標籤／自閉標籤；其他寫法（文字、CDATA、註解）都停，不另插一個同名元素。
+            # 這裡只照字面數，註解、CDATA、處理指令裡的標籤也算進去；換完再用 alt_ok 驗結果
+            found = len(re.findall(rf"<{tag}[\s/>]", xml))
+            if found:
+                xml, n_empty = re.subn(rf"<{tag}\s*>\s*</{tag}\s*>|<{tag}\s*/>", lambda _, t=tag, v=val: f"<{t}>{v}</{t}>", xml)
+                if found != 1 or n_empty != 1:
+                    sys.exit(f"{p}: 來源 XML 的 {tag} 不是剛好一個空元素")
+            else:
+                insert.append((tag, val))
+        if insert:
+            # 字面上第一個 m_FemaleModel 可能在註解裡：依序試，取插完驗得過的那個（都不過就由下面停）
+            fms = list(re.finditer(r"([ \t]*)<m_FemaleModel>[^<]*</m_FemaleModel>", xml))
+            if not fms:
+                sys.exit(f"{p}: 找不到 m_FemaleModel，無法插入 m_AltMaleModel／m_AltFemaleModel")
+            for m in fms:
+                cand = xml[:m.end()] + "".join(f"\n{m.group(1)}<{t}>{v}</{t}>" for t, v in insert) + xml[m.end():]
+                if alt_ok(cand):
+                    xml = cand
+                    break
+        if not alt_ok(xml):
+            sys.exit(f"{p}: 產生結果的 alt 元素不是 clothingItem 底下各剛好一個 {alt_m}／{alt_f}"
+                     "（根不是 clothingItem，或來源的註解、CDATA、處理指令裡有這些標籤？）")
     if texture is not None:
         # 主題貼圖是換過色的整張，不能再隨機染色或疊原版的貼花；原版代表款都沒有，出現了先看再決定
         if re.search(r"<m_AllowRandom(Tint|Hue)>\s*true|<m_DecalGroup>\s*\S|<m_BaseTextures>", xml, re.I):
@@ -399,7 +511,28 @@ def load_shapes(blocks, upgrade_vanilla):
     return shapes, by_source
 
 
-def build(mirror_path):
+def format_coworn_lua(coworn):
+    """把 scripts/coworn_alt_map.json 轉成 MDB.COWORN_ALT Lua 表（鍵排序，數字照 JSON 原樣）。"""
+    lines = ["MDB.COWORN_ALT = {"]
+    for key in sorted(coworn):
+        entry = coworn[key]
+        when_s = ", ".join(f'"{w}"' for w in entry["when"])
+        if "attach" in entry:
+            lines.append(f"    {key} = {{ when = {{ {when_s} }}, attach = {{")
+            sexes = [s for s in ("M", "F") if s in entry["attach"]]
+            for i, sex in enumerate(sexes):
+                a = entry["attach"][sex]
+                r_s = ", ".join("{ " + ", ".join(json.dumps(x) for x in row) + " }" for row in a["r"])
+                t_s = ", ".join(json.dumps(x) for x in a["t"])
+                tail = " } }," if i == len(sexes) - 1 else ","
+                lines.append(f"        {sex} = {{ s = {json.dumps(a['s'])}, r = {{ {r_s} }}, t = {{ {t_s} }} }}{tail}")
+        else:
+            lines.append(f"    {key} = {{ when = {{ {when_s} }} }},")
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def build(mirror_path, coworn_path=DEFAULT_COWORN_MAP):
     own = sources()
     blocks = item_blocks()
     for s in own:
@@ -411,6 +544,7 @@ def build(mirror_path):
     shapes, by_source = load_shapes(blocks, upgrade_vanilla)
     shape_of = {mem: s["key"] for s in shapes for mem in s["members"]}
     mirror, used = load_mirror_map(mirror_path), set()
+    coworn, alt_by_shape = load_coworn_map(coworn_path, shapes, blocks)
     out, items, guids = {}, [], []
     fluid_shapes, themed_ids, names = [], [], []   # names：(強化版全名, 取名稱的來源, 主題或 None)
 
@@ -445,7 +579,7 @@ def build(mirror_path):
                                    lambda e, t=t: shape_of.get(e) and themed(shape_of[e], t),
                                    override, ("IconsForTexture",), fluid))
             p, xml = source_xml(rep, f["ClothingItem"])
-            g, x = clothing_xml(ci, p, xml, satchel, mirror, used, s["texture"][t])
+            g, x = clothing_xml(ci, p, xml, satchel, mirror, used, s["texture"][t], alt_by_shape.get(s["key"]))
             out[os.path.join(MOD_CLOTHING, ci + ".xml")] = x
             guids.append((ci, g))
             themed_ids.append(full)
@@ -517,10 +651,12 @@ def build(mirror_path):
     rows = "".join(f'    ["{src}"] = {{ shape = "{shape_of[src]}", themes = {{ {", ".join(chr(34) + t + chr(34) for t in by_source[src])} }}'
                    + (f', pair = "{pair[src]}"' if src in pair else "") + " },\n"
                    for src in sorted(by_source))
-    lua, n = re.subn(r"(" + re.escape(LUA_BEGIN) + r"[^\n]*\n)MDB\.THEME_SOURCES = \{\n.*?\}\n(" + re.escape(LUA_END) + ")",
-                     lambda mm: mm.group(1) + "MDB.THEME_SOURCES = {\n" + rows + "}\n" + mm.group(2), lua, flags=re.S)
+    begin_line = f"{LUA_BEGIN}：由 scripts/theme_shapes.json 與 scripts/coworn_alt_map.json 產生（--check 比對），不要手改\n"
+    gen_body = "MDB.THEME_SOURCES = {\n" + rows + "}\n\n" + format_coworn_lua(coworn)
+    lua, n = re.subn(r"(" + re.escape(LUA_BEGIN) + r"[^\n]*\n).*?(" + re.escape(LUA_END) + ")",
+                     lambda mm: begin_line + gen_body + mm.group(2), lua, flags=re.S)
     if n != 1:
-        sys.exit(f"MDB_Upgrade.lua 找不到 {LUA_BEGIN}／{LUA_END} 之間的 MDB.THEME_SOURCES")
+        sys.exit(f"MDB_Upgrade.lua 找不到 {LUA_BEGIN}／{LUA_END} 區段")
     out[UPGRADE_LUA] = lua
 
     gt = re.sub(r"\t<files>\n\t\t<path>media/clothing/clothingItems/MDB_\w+" + SUFFIX + r"(?:_[RL]Hand)?\.xml</path>\n"
@@ -583,7 +719,7 @@ def arg_value(flag):
 
 def main():
     check = "--check" in sys.argv[1:]
-    out = build(arg_value("--mirror-map") or DEFAULT_MIRROR_MAP)
+    out = build(arg_value("--mirror-map") or DEFAULT_MIRROR_MAP, arg_value("--coworn-map") or DEFAULT_COWORN_MAP)
     show = arg_value("--print")
     if show:
         hits = [c for p, c in out.items() if os.path.basename(p) == show]

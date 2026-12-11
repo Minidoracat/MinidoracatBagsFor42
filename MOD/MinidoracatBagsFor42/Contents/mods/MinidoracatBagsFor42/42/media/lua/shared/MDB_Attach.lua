@@ -38,11 +38,14 @@ MDB.ATTACH_ACCEPTS = {
 -- 背後的長槍會埋進包裡；Bag Upgrade Plus 的行李袋 Plus 都加了，照做。代價和原版背包一樣：穿著時吉他不能背（對到 "null"）。
 -- 本 MOD 的日行背包、遠征框架背包是自己的網格（使用者 2026-11-01 裁定加掛點，只加強化版）：組合照它們沿用欄位的登山包、大登山包，
 -- 座標照自己的網格算，床捲掛點照原款。
+-- low＝和背包同穿時改畫替代模型的形狀（MDB.COWORN_ALT，使用者 2026-12-11 定案）：每個掛點多一組「<name>Low」的位置與模型掛點，
+-- 座標照替代模型的變換搬過去；快捷列定義與 AttachmentsProvided 不變，掛上時才換名稱（client/MDB_AttachClient.lua）。
+-- 新位置名稱發布後不能改、不能拿掉：存檔與封包照名稱找（見上面第 2 層）
 MDB.ATTACH_FAMILIES = {
     { name = "Alice", base = "BedrollBottomALICE",
       bags = { "Bag_ALICEpack_Navy", "Bag_ALICEpack_Olive" },
       slots = { "Slot1", "Slot2", "Slot3", "BottleR", "BottleL", "Plushie", "Plushie2", "UmbrellaR", "Flashlight" } },
-    { name = "Duffel", replacement = "Bag",
+    { name = "Duffel", replacement = "Bag", low = "Bag_DuffelBag",
       bags = { "Bag_DuffelBag_Navy", "Bag_DuffelBag_Olive" },
       slots = { "Slot1", "Slot2", "Slot3", "BottleR", "Plushie", "Plushie2", "UmbrellaR", "Flashlight" } },
     { name = "Hiking", base = "BedrollBottom",
@@ -136,20 +139,32 @@ function MDB.attachSlotType(fam, slot) return "MDB_" .. fam .. slot end
 function MDB.attachLocation(fam, slot, pose) return "MDB " .. fam .. " " .. slot .. " " .. pose end
 function MDB.attachModelId(fam, slot, pose) return ("mdb_" .. fam .. "_" .. slot .. "_" .. pose):lower() end
 
--- fn(fam, slot, pose)：每個家族、每個掛點、每種擺法各一次
+-- fn(fam, slot, pose, f, low)：每個家族、每個掛點、每種擺法各一次；有 low 的家族另跑一輪 fam＝「<name>Low」、low＝true。f 是家族表
 function MDB.eachAttachPose(fn)
     for _, f in ipairs(MDB.ATTACH_FAMILIES) do
-        for _, slot in ipairs(f.slots) do
-            local seen = {}
-            for _, pose in pairs(MDB.ATTACH_ACCEPTS[slot]) do
-                if not seen[pose] then
-                    seen[pose] = true
-                    fn(f.name, slot, pose)
+        for _, low in ipairs(f.low and { false, true } or { false }) do
+            local fam = low and f.name .. "Low" or f.name
+            for _, slot in ipairs(f.slots) do
+                local seen = {}
+                for _, pose in pairs(MDB.ATTACH_ACCEPTS[slot]) do
+                    if not seen[pose] then
+                        seen[pose] = true
+                        fn(fam, slot, pose, f, low)
+                    end
                 end
             end
         end
     end
 end
+
+-- 高、低位置名稱互查：MDB.ATTACH_LOW[任一個名稱] = { high, low, f }，掛上時照擺法換（client/MDB_AttachClient.lua 的 ISHotbar:attachItem）
+MDB.ATTACH_LOW = {}
+MDB.eachAttachPose(function(fam, slot, pose, f, low)
+    if low then
+        local p = { high = MDB.attachLocation(f.name, slot, pose), low = MDB.attachLocation(fam, slot, pose), f = f }
+        MDB.ATTACH_LOW[p.high], MDB.ATTACH_LOW[p.low] = p, p
+    end
+end)
 
 function MDB.installAttach()
     local group = AttachedLocations.getGroup("Human")

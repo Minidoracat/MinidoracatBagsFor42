@@ -6,6 +6,7 @@
     與檔尾（AnimTicksPerSecond＋AnimationSet）原樣照抄，只換掉網格那個 Frame；反綁定矩陣取模板同名骨頭。
 格式（縮排、;,、CRLF、%.6f）照原版逐字對齊：原版檔讀進來原樣寫回會逐位元相同（__main__ 自我檢查）。
 """
+import os
 import re
 import numpy as np
 
@@ -46,18 +47,56 @@ def _faces(a, k, nf):
 
 def read_x(path):
     t = open(path, encoding="latin-1", newline="").read()
-    m = re.search(r"\n\s*Mesh (\w+) \{", t)
-    ms, me = _block(t, m.start())
-    name = m[1]
+    meshes = [(m.start(), m[1]) for m in re.finditer(r"\n\s*Mesh (\w+) \{", t)]
+    if len(meshes) == 1:
+        st, name = meshes[0]
+        ms, me = _block(t, st)
+    else:
+        # 多網格檔（例 F_HydrationBackpack.x 另有未蒙皮的 F_ALICE_PackODD）：優先挑同名且帶 SkinWeights 的 Mesh
+        stem = os.path.splitext(os.path.basename(path))[0].lower()
+        chosen = None
+        for st, nm in meshes:
+            s0, e0 = _block(t, st)
+            if nm.lower() == stem and re.search(r"SkinWeights \{", t[s0:e0]):
+                chosen = (nm, s0, e0)
+                break
+        if chosen is None:
+            for st, nm in reversed(meshes):
+                s0, e0 = _block(t, st)
+                if re.search(r"SkinWeights \{", t[s0:e0]):
+                    chosen = (nm, s0, e0)
+                    break
+        if chosen is None:
+            st, nm = meshes[0]
+            s0, e0 = _block(t, st)
+            chosen = (nm, s0, e0)
+        name, ms, me = chosen
     # 網格本體：頂點與面在第一個子區塊之前
-    first = re.compile(r"\n\s*MeshNormals\b").search(t, ms, me).start()
+    first = re.compile(r"\n\s*(?:MeshNormals|MeshTextureCoords|MeshMaterialList|DeclData|XSkinMeshHeader|SkinWeights)\b").search(t, ms, me).start()
     a = _nums(t[ms:first])
     nv = int(a[0]); V = a[1:1 + 3 * nv].reshape(nv, 3)
     nf = int(a[1 + 3 * nv]); F = _faces(a, 2 + 3 * nv, nf)
-    s, e = _sub(t, ms, me, "MeshNormals"); a = _nums(t[s:e])
-    nn = int(a[0]); N = a[1:1 + 3 * nn].reshape(nn, 3); NF = _faces(a, 2 + 3 * nn, int(a[1 + 3 * nn]))
-    s, e = _sub(t, ms, me, "MeshTextureCoords")
-    a = _nums(t[s:e]); UV = a[1:1 + 2 * int(a[0])].reshape(-1, 2)
+    if re.compile(r"\n\s*DeclData\b").search(t, ms, me) and not re.compile(r"\n\s*MeshNormals\b").search(t, ms, me):
+        # DeclData（例 M_SchoolBag.x）：法線（usage=3）與 UV（usage=5）以 uint32 形式存成 float32 DWORD
+        s, e = _sub(t, ms, me, "DeclData")
+        a = _nums(t[s:e])
+        ne = int(a[0])
+        el = a[1:1 + 4 * ne].reshape(ne, 4).astype(int)
+        size = {0: 1, 1: 2, 2: 3, 3: 4}
+        nd = int(a[1 + 4 * ne])
+        dw = a[2 + 4 * ne:2 + 4 * ne + nd].astype(np.uint32).view(np.float32).astype(float).reshape(nv, -1)
+        cols, k = {}, 0
+        for typ, _, usage, idx in el:
+            cols.setdefault((usage, idx), dw[:, k:k + size[typ]])
+            k += size[typ]
+        N = cols.get((3, 0), np.zeros_like(V))
+        NF = F.copy()
+        UV = cols.get((5, 0), np.zeros((nv, 2)))
+    else:
+        s, e = _sub(t, ms, me, "MeshNormals"); a = _nums(t[s:e])
+        nn = int(a[0]); N = a[1:1 + 3 * nn].reshape(nn, 3); NF = _faces(a, 2 + 3 * nn, int(a[1 + 3 * nn]))
+        s, e = _sub(t, ms, me, "MeshTextureCoords")
+        a = _nums(t[s:e]); UV = a[1:1 + 2 * int(a[0])].reshape(-1, 2)
     s, e = _sub(t, ms, me, "MeshMaterialList")
     material = re.search(r"\{\s*([^}\s]+)\s*\}", t[s:e])[1]
     sw = {}

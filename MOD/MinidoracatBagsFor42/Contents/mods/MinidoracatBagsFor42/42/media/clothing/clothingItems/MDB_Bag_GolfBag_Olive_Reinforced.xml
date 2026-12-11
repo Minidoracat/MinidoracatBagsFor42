@@ -2,6 +2,8 @@
 <clothingItem>
 	<m_MaleModel>media\models_X\Skinned\BackPacks\M_GolfBag.X</m_MaleModel>
 	<m_FemaleModel>media\models_X\Skinned\BackPacks\F_GolfBag.X</m_FemaleModel>
+	<m_AltMaleModel>media\models_X\Skinned\BackPacks\MDB_M_GolfBag_Low.X</m_AltMaleModel>
+	<m_AltFemaleModel>media\models_X\Skinned\BackPacks\MDB_F_GolfBag_Low.X</m_AltFemaleModel>
 	<m_GUID>a52c12f4-f4d6-5666-aa81-5dcda8890ad8</m_GUID>
 	<m_Static>false</m_Static>
 	<m_AllowRandomHue>false</m_AllowRandomHue>
