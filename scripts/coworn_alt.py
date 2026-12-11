@@ -87,7 +87,7 @@ SPECS = {
         "max_bp_cross": {"M": 0, "F": 0},
         "max_limb": {"M": (0.0, 0.0), "F": (0.0, 0.0)},
         "check_hip_and_bedroll": True,
-        # 帶子收點是背包裡的點（Bip01_BackPack 空間）；側背包上限見檔頭檢查 3
+        # 帶子收點是背包裡的點（模型空間、綁定姿勢，和 target_center 同座標系）；側背包上限見檔頭檢查 3
         "straps": {
             "kind": "hang3",
             "uv_web": (0.032, 0.400, 0.070, 0.920), "uv_metal": (0.166, 0.832, 0.208, 0.896), "uv_plastic": (0.016, 0.016, 0.082, 0.110),
@@ -941,7 +941,10 @@ def build(media_root):
             )
             nv_body, nf_body, strap_ends = len(V2), len(F2), []
             if spec.get("straps"):
-                Vs, Ns, UVs, Fs, ends = build_straps(X, V2, F2, rigid_params, spec["straps"], sex)
+                try:   # 帶子幾何裡的 sys.exit 沒寫是哪個模型
+                    Vs, Ns, UVs, Fs, ends = build_straps(X, V2, F2, rigid_params, spec["straps"], sex)
+                except SystemExit as e:
+                    sys.exit(f"{stem(src_path)}: {e}")
                 V2, N2, UV2, F2 = np.vstack([V2, Vs]), np.vstack([N2, Ns]), np.vstack([UV2, UVs]), np.vstack([F2, Fs + nv_body])
                 W2 = {BP_BONE: (np.arange(len(V2)), np.ones(len(V2)))}
                 strap_ends = [e + nv_body for e in ends]
@@ -986,14 +989,15 @@ def build(media_root):
             # 檢查 b2：帶子頭要埋進同性別 12 款背包與 when 其他形狀的原版代表模型
             strap_depth = None
             if strap_ends:
-                depth = {}
+                depth = {}   # 背包名 → (最淺埋深, 端頭序號)
                 for hname in [n for n, _, _ in BACKPACKS] + [w for w in spec["when"] if w != "Bag_ALICEpack"]:
-                    depth[hname] = min(end_depth(np.r_[Y["V"][e], Y["V"][e].mean(0)[None]], hosts[(hname, sex)]) for e in strap_ends)
-                bad = {k: round(v * 1000, 1) for k, v in depth.items() if v < STRAP_MIN_DEPTH}
+                    depth[hname] = min((end_depth(np.r_[Y["V"][e], Y["V"][e].mean(0)[None]], hosts[(hname, sex)]), i) for i, e in enumerate(strap_ends))
+                bad = {k: (round(v * 1000, 1), i) for k, (v, i) in depth.items() if v < STRAP_MIN_DEPTH}
                 if bad:
-                    sys.exit(f"{out_name}: 帶子頭沒藏進背包（最淺埋深 mm，負值是露出；下限 {STRAP_MIN_DEPTH * 1000:.0f} mm）：{bad}")
-                worst = min(depth, key=depth.get)
-                strap_depth = (round(depth[worst] * 1000, 1), worst)
+                    sys.exit(f"{out_name}: 帶子頭沒藏進背包（最淺埋深 mm，負值是露出；下限 {STRAP_MIN_DEPTH * 1000:.0f} mm；"
+                             f"端頭序號 hang3 是 0 提把、1 左、2 右，bands 是帶序 × 2 ＋ 股）：{bad}")
+                worst = min(depth, key=lambda k: depth[k][0])
+                strap_depth = (round(depth[worst][0] * 1000, 1), worst)
 
             # 檢查 c：DD 額外檢查兩側側背包、鏡像側背包、漁具籃、後腰包（綁定姿勢與 Idle 取大）、床捲
             hip_max = pouch_max = bed_hits = strap_sat = None
