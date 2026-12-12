@@ -11,7 +11,7 @@
 -- - 原版 ProceduralDistributions.lua 原樣載入，Events.OnPreDistributionMerge（與單機讀檔的 OnInitGlobalModData）觸發後檢查清單。
 -- 執行目錄：repo 根。
 
-local PZ = "D:/SteamLibrary/steamapps/common/ProjectZomboid/media/"
+local PZ = (os.getenv("PZ_PATH") or "D:/SteamLibrary/steamapps/common/ProjectZomboid"):gsub("\\", "/"):gsub("/+$", "") .. "/media/"
 local MEDIA = "MOD/MinidoracatBagsFor42/Contents/mods/MinidoracatBagsFor42/42/media/"
 local TRANSLATE = MEDIA .. "lua/shared/Translate/"
 local F = {
@@ -245,6 +245,7 @@ local function resetEnv()
     ISClothingExtraAction = {}
     function ISClothingExtraAction:createItemNew(item, newItem)
         if env.failCopy then error("copy failed") end
+        if env.rejectCopy or (env.rc4 and (item == nil or newItem == nil)) then return nil end
         if item.visual and newItem.visual then
             newItem.visual:setTint(item.visual:getTint())
             newItem.visual:setTextureChoice(item.visual:getTextureChoice())
@@ -1299,6 +1300,26 @@ local function suite()
     check("onUpgrade: never above MaxTier", ub.md.MDB_tier == 3)
 
     -- 8b. 換穿法（腰包前背↔後背）：Bag_FannyPackFront／Back 都是容量 1、負重減輕 85、自重 0.2（container.txt:805-853）
+    do
+        local action = ISClothingExtraAction
+        local old, target = newBag(1, 85, 0.2), newBag(1, 85, 0.2)
+        old.name, old.custom, old.contents = "Kit", true, { "pen" }
+        target.name, target.md.MDB_tier = "Back", 2
+        env.server, env.sent = true, {}
+        check("swap: 42.22.2 missing item still aborts before the caller removes the original",
+            not pcall(action.createItemNew, action, old, nil) and not pcall(action.createItemNew, action, nil, target))
+        env.rc4 = true
+        check("swap: RC4 missing source returns nil", action:createItemNew(nil, target) == nil)
+        check("swap: RC4 missing target returns nil", action:createItemNew(old, nil) == nil)
+        check("swap: RC4 missing both returns nil", action:createItemNew(nil, nil) == nil)
+        env.rejectCopy = true
+        check("swap: upstream declined a valid pair", action:createItemNew(old, target) == nil)
+        check("swap: rejection leaves names, contents, tier and sync untouched",
+            old.name == "Kit" and old.custom and old.contents[1] == "pen" and target.name == "Back" and not target.custom
+            and #target.contents == 0 and target.cap == 1 and target.wr == 85 and target.md.MDB_tier == 2
+            and target.md.MDB_max == nil and #env.sent == 0)
+        env.server, env.rc4, env.rejectCopy = false, false, false
+    end
     local function swapped(old, fluid)
         local n = newBag(1, 85, 0.2); n.container = nil   -- 新物品還沒放進容器
         if fluid then n.fc = newFluid(fluid) end
@@ -3040,6 +3061,9 @@ if arg and arg[1] == "--mutants" then
         { name = "OnTest 階級差一", file = "UPG", from = "tierOf(item) == tier - 1", to = "tierOf(item) <= tier - 1" },
         { name = "onUpgrade 不看 MaxTier", file = "UPG", from = 'if tier > MDB.opt("MaxTier") then return end', to = "" },
         { name = "換穿法沒包裝", file = "UPG", from = "function ISClothingExtraAction:createItemNew(item, newItem)", to = "function MDB:unusedCreateItemNew(item, newItem)" },
+        { name = "換穿無視原版拒絕", file = "UPG", from = "    if result == nil then return nil end\n", to = "" },
+        { name = "換穿只看輸入不看結果", file = "UPG", from = "if result == nil then return nil end", to = "if not item or not newItem then return nil end" },
+        { name = "換穿搶先吞掉舊版例外", file = "UPG", from = "    local result = createItemNew(self, item, newItem)", to = "    if not item or not newItem then return nil end\n    local result = createItemNew(self, item, newItem)" },
         { name = "升級不換型", file = "UPG", from = "    if MDB.reinforcedOf(ft) then\n", to = "    if false then\n" },
         { name = "換型途中照送", file = "UPG", from = "if isServer() and not holdSend then", to = "if isServer() then" },
         { name = "換型最後不送", file = "UPG", from = "        sendReplace(cont, old, new)\n", to = "" },

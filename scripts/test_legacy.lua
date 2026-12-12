@@ -6,7 +6,7 @@
 -- ClothingItem 名稱→物品的對照後放覆蓋先放（ScriptManager.java:1883-1891），所以不能和原版重名。
 
 local MEDIA = "MOD/MinidoracatBagsFor42/Contents/mods/MinidoracatBagsFor42/42/media/"
-local PZ = "D:/SteamLibrary/steamapps/common/ProjectZomboid/media/"
+local PZ = (os.getenv("PZ_PATH") or "D:/SteamLibrary/steamapps/common/ProjectZomboid"):gsub("\\", "/"):gsub("/+$", "") .. "/media/"
 local MOD_ID = "MinidoracatBagsFor42"
 local TRANSLATE = MEDIA .. "lua/shared/Translate/"
 -- conventions.md「介面語系」：12 種語言＋ES 的 AR／ES_CL／ES_MX、PTBR 的 PT
