@@ -1,21 +1,24 @@
-[h1]Minidoracat Bags for B42 42.22.2-0.4.4[/h1]
-[i]2026-12-09[/i]
+[h1]Minidoracat Bags for B42 42.22.2-0.5.0[/h1]
+[i]2026-12-13[/i]
 
 [b]English summary[/b]
 [list]
-[*] With Customizable Containers' "Chest Rig Wearable with Fanny Pack/Satchel" option on, the reinforced ALICE Belt and Suspenders, the reinforced Chest Rig and the Scout Chest Rig no longer take off your fanny packs.
-[*] They now go to the same slot as the vanilla chest rig.
-[*] If you were already wearing one, take it off and put it on again to move it to the new slot.
-[*] Reinforced satchels still use this mod's second satchel slot. Without Customizable Containers, or with this option off, nothing changes.
+[*] With B42PackMule, a reinforced duffel bag, cloth gun case, golf bag or sling bag worn together with a backpack no longer overlaps the backpack.
+[*] It is now drawn smaller and tucked onto the backpack; the duffel bag, gun case and golf bag are held on by straps, and items attached to the duffel bag move with it.
+[*] Only the look changes: capacity, weight and attachment slots stay the same, and taking off the backpack brings back the normal look.
+[*] Vanilla (not yet upgraded) versions of these bags still overlap, and the character info panel and corpses still show the normal look.
 [/list]
 
-[h3]🔧 修正[/h3]
+[h3]✨ 新增[/h3]
 [list]
-[*] [b]和 Customizable Containers 一起開時，強化版愛麗絲揹帶、強化版胸掛、偵察胸掛不再把前後腰包換下來[/b]：現在跟著原版胸掛、愛麗絲揹帶穿同一個位置，可以和前後腰包一起穿
+[*] [b]和 B42PackMule 一起開時，強化版行李袋、布製槍箱、高爾夫球袋、斜背包和背包一起背不再疊在一起[/b]：B42PackMule 讓這幾種包能和背包同時背，之前兩個模型疊在一起、互相穿插。現在強化版改畫成縮小、收在背包上的樣子
 [list]
-[*] 原版能和腰包一起穿，是 Customizable Containers 的沙盒選項「Chest Rig Wearable with Fanny Pack/Satchel」（模組翻譯包譯為「胸掛可與腰包/挎包同時裝備」，預設開）的效果
-[*] 這版之前就穿著的，脫下再穿一次才會換過去
-[*] 強化版側背包照舊穿本 MOD 的第二個側背包位置，不跟 Customizable Containers 的側背包選項
-[*] 沒裝 Customizable Containers，或這個選項沒開，不受影響
+[*] 行李袋：縮小掛在背包後下方，用提把和兩端的帶子扣住背包；掛在行李袋上的東西跟著移過去
+[*] 布製槍箱、高爾夫球袋：縮小直掛在背包左後角，用兩條側邊壓縮帶綁住。槍箱只和行李袋一起背時也這樣掛
+[*] 斜背包：稍微縮小、往下往內收，和背包或第二個側背包位置的包一起背時換
+[*] 只換外觀，容量、重量和掛點不變；脫下背包就變回原本的樣子
+[*] 原版（還沒升級）的這幾種包不變，和背包一起背照舊會疊在一起
+[*] 角色資訊面板上的人偶和屍體照舊畫原本的樣子
+[*] 沒裝 B42PackMule，或它的這幾個選項沒開，不受影響
 [/list]
 [/list]
