@@ -1,14 +1,14 @@
-[h1]Minidoracat Bags for B42 42.22.2-0.5.1[/h1]
-[i]2026-12-13[/i]
+[h1]Minidoracat Bags for B42 42.22.2-0.5.2[/h1]
+[i]2026-12-14[/i]
 
 [b]English summary[/b]
 [list]
-[*] You can now use Large Bone Beads instead of Buttons to craft either Medic Hip Pouch.
-[*] Large Bone Beads also work when upgrading a bag to Tier 3.
-[*] Each recipe still needs two Buttons or Large Bone Beads in total, with no changes to the Tailoring level or other materials.
+[*] If a bag on a corpse is too heavy to pick up, right-click it in the loot panel and choose "Wear (with contents)".
+[*] You can leave the bag marked as a favorite and keep everything inside.
+[*] If the body is in a trunk or another container, lift it out and put it on the ground first.
 [/list]
 
-[h3]🔄 變更[/h3]
+[h3]🔧 修正[/h3]
 [list]
-[*] [b]大骨珠也能代替鈕扣[/b]：製作兩款醫療腰包或把背包升到第 3 階時，鈕扣或大骨珠共需 2 個，縫紉等級和其他材料不變。
+[*] [b]屍體上已收藏的背包太重，拿不回來[/b]：現在可以在搜刮欄右鍵點背包，選「穿戴（連同內容物）」。不用先取消收藏，包裡的東西也不用拿出來。屍體若在車廂或其他容器裡，先把屍體搬出來放在地上。
 [/list]

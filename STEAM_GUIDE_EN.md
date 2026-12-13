@@ -12,7 +12,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3827497087
 [*] [b]Sew your own[/b]: with enough Tailoring you can sew them from the Tailoring category of the crafting menu. No recipe to learn first.
 [*] [b]Upgrade[/b]: take the bag off and use "Reinforce Bag to Tier 1/2/3", one tier at a time. Vanilla bags can be upgraded too. The first upgrade turns the bag into its "Reinforced" version: it weighs 0.1 and does not slow you down, and vanilla bags switch to the S.T.A.R.S. or Umbrella look.
 [*] [b]Old bags[/b]: bags left over from Bag Upgrade Plus only let you take items out. Use "Convert Old Plus Bag to Reinforced" to turn one into the reinforced version of the same bag; items can stay inside.
-[*] [b]Full bags on the floor[/b]: when the vanilla "Wear" option can't pick one up, right-click it and choose "Wear (with contents)".
+[*] [b]Full bags[/b]: if a bag on the ground or on a corpse is too heavy to pick up, right-click it and choose "Wear (with contents)".
 [/olist]
 [b]Server owners[/b]: if you are coming from Bag Upgrade Plus, read the "Bag Upgrade Plus Takeover: Server Switch" chapter first. Both mods must be swapped in the same restart.
 === 🧰 The Seven Bags
@@ -279,12 +279,13 @@ The reinforced Military Backpacks, Duffel Bags, Hiking Backpacks, Big Hiking Bac
 [*] [b]Items from other mods[/b]: items that use the same attachment types fit too.
 [*] [b]Other bags have none[/b]: the original (not upgraded) bags, the other reinforced bags and the reinforced versions of this mod's other five bags have no extra slots.
 [/list]
-=== 🧰 Wearing Full Bags Off the Floor
-When a bag on the floor is very full, the vanilla "Wear" option first moves it into your inventory and fails if it does not fit. In that case the right-click menu adds "Wear (with contents)".
+=== 🧰 Wearing Bags from the Ground or a Corpse
+The vanilla "Wear" option first moves the bag into your inventory and fails if it does not fit. In that case the right-click menu adds "Wear (with contents)".
 {{img:floorwear-menu-en.jpg}}
 [list]
 [*] [b]How it works[/b]: your character walks to the bag and puts it on directly. Everything stays inside the bag the whole time; nothing spills onto the floor.
-[*] [b]When it shows up[/b]: only when the vanilla "Wear" would fail. Empty or half-full bags use the vanilla option.
+[*] [b]Recovering a bag from a corpse[/b]: right-click the bag in the loot panel. You can leave it marked as a favorite. If the body is in a trunk or another container, lift it out and put it on the ground first.
+[*] [b]When it shows up[/b]: only when the bag won't fit in your inventory. Otherwise, use the vanilla "Wear" option.
 [*] [b]Which bags[/b]: any wearable bag, including vanilla bags and bags from other mods.
 [*] [b]Time[/b]: about the time to pick up the bag and put each item back, so more and heavier items take longer. For example, 49 items weighing 1 each take about 50 seconds; Dextrous halves it, All Thumbs or clumsy gloves double it.
 [*] [b]A bag already in that slot[/b]: it goes into your inventory if it fits, otherwise it drops at your feet with its contents.
@@ -488,9 +489,9 @@ On the "Tactical Bags" page of the sandbox settings. On a dedicated server, they
 [*] Reinforced satchels still go to this mod's second satchel slot and do not follow Customizable Containers' satchel option.
 [*] Customizable Containers' capacity and weight reduction settings apply to vanilla bags only; this mod's bags keep their upgrade tier values with it installed.
 [/list]
-[h3]A full bag on the floor won't let me pick it up. What now?[/h3]
+[h3]What if a bag on the ground or a corpse is too heavy to pick up?[/h3]
 [list]
-[*] Right-click it and choose "Wear (with contents)". You put it on directly without emptying it first.
+[*] Right-click the bag and choose "Wear (with contents)". You can keep it marked as a favorite and leave everything inside. If the body is in a trunk, put it on the ground first.
 [/list]
 [h3]Does it work in single player?[/h3]
 [list]
