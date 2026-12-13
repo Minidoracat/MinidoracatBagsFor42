@@ -104,7 +104,7 @@ In each picture S.T.A.R.S. (navy) is on the left and Umbrella (olive khaki) on t
 [table]
 [tr][th]Bag[/th][th]Tailoring[/th][th]Fabric[/th][th]Thread[/th][th]Other materials[/th][/tr]
 [tr][td]Tool Belt Pouch[/td][td]2[/td][td]2[/td][td]2[/td][td]Buckle 1[/td][/tr]
-[tr][td]Medic Hip Pouch[/td][td]2[/td][td]2[/td][td]2[/td][td]Button 2[/td][/tr]
+[tr][td]Medic Hip Pouch[/td][td]2[/td][td]2[/td][td]2[/td][td]Buttons or Large Bone Beads (2 total)[/td][/tr]
 [tr][td]Courier Satchel[/td][td]3[/td][td]3[/td][td]2[/td][td]Buckle 2[/td][/tr]
 [tr][td]Ammo Bandolier[/td][td]3[/td][td]2[/td][td]3[/td][td]Buckle 2, Denim Strips 3[/td][/tr]
 [tr][td]Scout Chest Rig[/td][td]4[/td][td]3[/td][td]4[/td][td]Buckle 3, Denim Strips 3[/td][/tr]
@@ -126,7 +126,7 @@ Thread is used by amount; a whole spool is not consumed. Sewn bags start at tier
 [tr][th]Upgrade to[/th][th]Tailoring[/th][th]Materials[/th][/tr]
 [tr][td]Tier 1[/td][td]2[/td][td]Thread 2, Denim Strips 4[/td][/tr]
 [tr][td]Tier 2[/td][td]3[/td][td]Thread 4, Leather Strips 4, Buckle 1[/td][/tr]
-[tr][td]Tier 3[/td][td]4[/td][td]Thread 6, Leather Strips 6, Buckle 2, Button 2[/td][/tr]
+[tr][td]Tier 3[/td][td]4[/td][td]Thread 6, Leather Strips 6, Buckle 2, Buttons or Large Bone Beads (2 total)[/td][/tr]
 [/table]
 
 [h3]Which bags can be upgraded[/h3]

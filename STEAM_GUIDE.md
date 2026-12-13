@@ -104,7 +104,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3827497087
 [table]
 [tr][th]背包[/th][th]縫紉[/th][th]布料[/th][th]縫線[/th][th]其他材料[/th][/tr]
 [tr][td]腰掛工具包[/td][td]2[/td][td]2[/td][td]2[/td][td]皮帶扣 1[/td][/tr]
-[tr][td]醫療腰包[/td][td]2[/td][td]2[/td][td]2[/td][td]鈕扣 2[/td][/tr]
+[tr][td]醫療腰包[/td][td]2[/td][td]2[/td][td]2[/td][td]鈕扣或大骨珠，共 2 個[/td][/tr]
 [tr][td]信差側背包[/td][td]3[/td][td]3[/td][td]2[/td][td]皮帶扣 2[/td][/tr]
 [tr][td]彈藥背帶[/td][td]3[/td][td]2[/td][td]3[/td][td]皮帶扣 2、丹寧條 3[/td][/tr]
 [tr][td]偵察胸掛[/td][td]4[/td][td]3[/td][td]4[/td][td]皮帶扣 3、丹寧條 3[/td][/tr]
@@ -126,7 +126,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3827497087
 [tr][th]升到[/th][th]縫紉[/th][th]材料[/th][/tr]
 [tr][td]第 1 階[/td][td]2[/td][td]縫線 2、丹寧條 4[/td][/tr]
 [tr][td]第 2 階[/td][td]3[/td][td]縫線 4、皮革條 4、皮帶扣 1[/td][/tr]
-[tr][td]第 3 階[/td][td]4[/td][td]縫線 6、皮革條 6、皮帶扣 2、鈕扣 2[/td][/tr]
+[tr][td]第 3 階[/td][td]4[/td][td]縫線 6、皮革條 6、皮帶扣 2、鈕扣或大骨珠共 2 個[/td][/tr]
 [/table]
 
 [h3]哪些背包能升級[/h3]
