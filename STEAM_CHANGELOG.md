@@ -4,7 +4,7 @@
 [b]English summary[/b]
 [list]
 [*] This version requires Project Zomboid 42.23.0; update the game on both the server and clients first.
-[*] Reinforced hiking bags, big hiking bags and military backpacks now use the new open, close and store sounds of their vanilla versions.
+[*] Reinforced hiking backpacks, big hiking backpacks and military backpacks now use the new open, close and store sounds of their vanilla versions.
 [*] Swapping a fanny pack between front and back no longer throws an error when the game cannot create the other side; the swap is cancelled and the original bag stays in your inventory.
 [/list]
 
