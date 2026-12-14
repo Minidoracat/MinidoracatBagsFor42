@@ -26,7 +26,7 @@ S.T.A.R.S. and Umbrella themed tactical bags that upgrade into reinforced versio
 [*] [b]Reinforced upgrades[/b]: vanilla bags and this mod's bags get bigger, lighter and stop slowing you down; vanilla bags switch to S.T.A.R.S. or Umbrella colors
 [*] [b]Second satchel[/b]: reinforced satchels sit on the other side, so you can wear one more
 [*] [b]Attachment slots[/b]: reinforced military backpacks, hiking backpacks, day packs and more hold bottles, plushies and tools
-[*] [b]Wear full bags[/b]: put on a full bag straight off the floor with everything still inside
+[*] [b]Wear full bags[/b]: put on a heavy bag straight from the ground or a corpse without emptying it or removing its favorite star
 [*] [b]Loot and drops[/b]: found at police, military and medical sites, and dropped by matching zombies
 [*] [b]Bag Upgrade Plus takeover[/b]: old bags stay in your save; switch steps are in the full guide
 [*] [b]Server settings[/b]: upgrade size, highest tier and spawn rate are all sandbox options
@@ -35,6 +35,7 @@ S.T.A.R.S. and Umbrella themed tactical bags that upgrade into reinforced versio
 
 [h2]🔗 Minidoracat Collection[/h2]
 All my other mods are in the [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat collection[/url]; subscribe to the ones you need.
+Author's server: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]Minidoracat B42 PVE Server mod collection[/url] (hosted in Taiwan, pure PVE).
 
 [h2]💬 Feedback[/h2]
 [list]

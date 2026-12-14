@@ -1,8 +1,5 @@
--- 直接穿上地上裝滿的背包，內容物全程留在包裡。
--- 原版「穿上」先把背包搬進物品欄，客戶端用 hasRoomFor 檢查，未穿時的重量是自重加全部內容物、不打折，
--- 裝滿的背包就被擋下（ISInventoryTransferAction.lua:110、ItemContainer.java:216-237）；伺服器本身不檢查容量。
--- 這個動作在伺服器（MP，NetTimedAction.java:132-139）或單機（IsoGameCharacter.java:9184-9188）的 complete()
--- 驗證後，從地上搬進物品欄再穿上。選單在 client/MDB_FloorWearMenu.lua。
+-- 從地上或屍體直接穿戴背包。原版先搬到物品欄，未穿時內容物不減重，裝滿就可能搬不動。
+-- MP 由伺服器在 complete() 驗證並整件搬移（NetTimedAction.java:132-139），不改收藏。
 require "TimedActions/ISBaseTimedAction"
 MDB = MDB or {}
 
@@ -11,13 +8,26 @@ MDB = MDB or {}
 -- 而且搬地上物品時 :293-296 先把來源清掉，那個檢查實際上不會生效。
 local REACH = 1.6
 
--- 伺服器與單機在 complete() 呼叫；客戶端選單只看容量，其他條件都在這裡驗
-function MDB.canWearFromFloor(chr, bag)
-    if not bag or not instanceof(bag, "InventoryContainer") or bag:canBeEquipped() == nil then return false end
+-- 只接受仍在地圖上的原件。屍體被抬起時容器會轉交，移出地圖後也可能還保有物品。
+function MDB.floorWearSource(bag)
+    if not bag or not instanceof(bag, "InventoryContainer") or bag:canBeEquipped() == nil then return nil end
     local wi = bag:getWorldItem()
-    local sq = wi and wi:getSquare()
-    -- 還在那一格地上：被別人撿走時 world item 會清掉（Transaction.java:293-296、IsoGridSquare.removeWorldObject）
-    if not sq or not sq:getWorldObjects():contains(wi) then return false end
+    if wi then
+        local sq = wi:getSquare()
+        if not sq or not sq:getWorldObjects():contains(wi) then return nil end
+        return wi
+    end
+    local src = bag:getContainer()
+    local body = src and src:getParent()
+    if not instanceof(body, "IsoDeadBody") or body:isAnimal() or body:getContainer() ~= src then return nil end
+    local sq = body:getSquare()
+    if not sq or not sq:getStaticMovingObjects():contains(body) or src:getItemWithID(bag:getID()) ~= bag then return nil end
+    return body
+end
+
+function MDB.canWearFromFloor(chr, bag, source)
+    if not source or MDB.floorWearSource(bag) ~= source or chr:isDead() then return false end
+    local sq = source:getSquare()
     local cur = chr:getCurrentSquare()
     if not cur or cur:getZ() ~= sq:getZ() then return false end
     if math.abs(sq:getX() + 0.5 - chr:getX()) > REACH or math.abs(sq:getY() + 0.5 - chr:getY()) > REACH then return false end
@@ -40,7 +50,7 @@ MDB_WearFromFloor = ISBaseTimedAction:derive("MDB_WearFromFloor")
 -- 這時看地上會判成失效、走 stop() 把後面排的動作全清掉（ISBaseTimedAction.lua:63-64）。搶輸時伺服器拒絕，照樣停下。
 function MDB_WearFromFloor:isValid()
     if not self.item or self.character:getVehicle() then return false end
-    return isClient() or self.item:getWorldItem() ~= nil
+    return isClient() or (self.source ~= nil and MDB.floorWearSource(self.item) == self.source)
 end
 
 -- 聲音與物品上的進度照原版穿衣服（ISWearClothing.lua:17-23、:52-80、:82-86、:154-162）：
@@ -84,13 +94,15 @@ end
 
 function MDB_WearFromFloor:complete()
     local bag, chr = self.item, self.character
-    if not MDB.canWearFromFloor(chr, bag) then return false end
-    local sq = bag:getWorldItem():getSquare()
-    -- 單機是背包面板的地面容器；伺服器重建的地面容器沒設物品的 container（ContainerID.java:351-355、:525-534），另開一個
-    local src = bag:getContainer()
-    if not src or src:getType() ~= "floor" then src = ItemContainer.new("floor", sq, nil) end
+    if not MDB.canWearFromFloor(chr, bag, self.source) then return false end
     local inv = chr:getInventory()
-    -- 從地上移除並廣播（ISTransferAction.lua:134-163），內容物跟著背包，不另外搬
+    -- transferItem 先移除，AddItem 遇到同 ID 卻不收（ItemContainer.java:520-522）。
+    if inv:containsID(bag:getID()) then return false end
+    local src = bag:getContainer()
+    -- 只有地面物品可能缺地面容器。屍體必須用原容器，讓引擎同步移除穿戴與物品。
+    if bag:getWorldItem() and (not src or src:getType() ~= "floor") then
+        src = ItemContainer.new("floor", self.source:getSquare(), nil)
+    end
     ISTransferAction:transferItem(chr, bag, src, inv)
     sendAddItemToContainer(inv, bag)
     -- 位置上原有的背包：引擎先穿上新的、再用 hasRoomFor 判舊背包，舊背包的未穿重量被算兩次（IsoGameCharacter.java:3468-3477、
@@ -108,7 +120,7 @@ end
 -- 原版「撿起背包＋穿上」，再加上把每件內容物從地上放回穿著的背包；手動「拿出→穿→放回」還多了倒出來那一段。
 -- 穿上 50（ISWearClothing.lua:143-152）；搬移部分的靈巧減半、笨手笨腳或戴不便的手套加倍照原版（ISInventoryTransferAction.lua:829-834）。
 function MDB_WearFromFloor:getDuration()
-    if not self.item then return 0 end
+    if not self.source then return 0 end
     if self.character:isTimedActionInstant() then return 1 end
     local t = pickupTime(self.item)
     local items = self.item:getInventory():getItems()
@@ -124,6 +136,8 @@ end
 function MDB_WearFromFloor:new(character, item)
     local o = ISBaseTimedAction.new(self, character)
     o.item = item
+    -- 各端自行記住來源物件；抬起再放回原格也不沿用先前的動作。
+    o.source = MDB.floorWearSource(item)
     o.maxTime = o:getDuration()
     return o
 end

@@ -4,7 +4,7 @@
 -- 用假的 PZ 全域載入真正的 MOD Lua。引擎模擬：
 -- - NetTimedAction 照 new 的參數名讀動作欄位送給伺服器，伺服器以全域名 Type 重建（NetTimedAction.java:37-55、:145-165）。
 -- - getActualWeight() 在伺服器回 0（顯示名稱等於全名，InventoryItem.java:2740-2742），假物品的實例自重一律 0。
--- - ISTransferAction:transferItem 從地上移除 world item 並放進目的容器（ISTransferAction.lua:131-160）。
+-- - ISTransferAction:transferItem 從原容器移除，地面來源另移除 world item，最後放入目的容器。
 -- 執行目錄：repo 根。
 
 local MEDIA = "MOD/MinidoracatBagsFor42/Contents/mods/MinidoracatBagsFor42/42/media/lua/"
@@ -111,8 +111,13 @@ ISTransferAction = {}
 function ISTransferAction:transferItem(chr, item, src, dest)
     log("transfer", chr, item, src, dest)
     local wi = item.worldItem
-    for i, o in ipairs(wi.sq.wos) do if o == wi then table.remove(wi.sq.wos, i) break end end
-    item.worldItem = nil
+    if wi then
+        for i, o in ipairs(wi.sq.wos) do if o == wi then table.remove(wi.sq.wos, i) break end end
+        item.worldItem = nil
+    elseif src.item == item then
+        src.item = nil
+    end
+    item.container = dest
     dest.items[#dest.items + 1] = item
     return item
 end
@@ -128,6 +133,7 @@ local function newSquare(x, y, z)
     function sq:getY() return self.y end
     function sq:getZ() return self.z end
     function sq:getWorldObjects() return javaList(self.wos) end
+    function sq:getStaticMovingObjects() return javaList(self.bodies) end
     function sq:canReachTo(other) return not other.walled end
     return sq
 end
@@ -146,12 +152,13 @@ local function newItem(scriptWeight)
     function it:getEquippedWeight() return self.eqW or 0 end
     return it
 end
-local FLOOR = { getType = function() return "floor" end }
+local FLOOR = { getType = function() return "floor" end, getParent = function() return nil end }
 local function newBag(scriptWeight, contentWeights, sq)
     local b = newItem(scriptWeight)
     b.__class, b.loc, b.container, b.items = "InventoryContainer", "base:back", FLOOR, {}
     for i, w in ipairs(contentWeights or {}) do b.items[i] = newItem(w) end
     function b:canBeEquipped() return self.loc end
+    function b:getID() return self.id or 325 end
     function b:getContainer() return self.container end
     function b:getInventory() local items = self.items return { getItems = function() return javaList(items) end } end
     if sq then
@@ -160,10 +167,30 @@ local function newBag(scriptWeight, contentWeights, sq)
     end
     return b
 end
+local function corpseBag(sq)
+    local bag = newBag(0.1, { 9, 9, 9, 9, 9, 9, 7 })
+    bag.favorite = true
+    local body = { __class = "IsoDeadBody", sq = sq }
+    local src = { parent = body, item = bag }
+    function body:getSquare() return self.sq end
+    function body:isAnimal() return self.animal end
+    function body:getContainer() return self.inv end
+    function src:getParent() return self.parent end
+    function src:getType() return "inventorymale" end
+    function src:getItemWithID(id) if self.item and self.item:getID() == id then return self.item end end
+    bag.container, body.inv, sq.bodies = src, src, { body }
+    return bag, body, src
+end
 local function newPlayer(x, y, sq, roomFor)
     local p = { x = x, y = y, sq = sq, traits = {}, worn = {} }
     p.inv = { items = {}, hasRoomFor = function(_, chr, item) log("hasRoomFor", chr, item) return roomFor end,
         getCapacityWeight = function() return p.weight or 0 end, getEffectiveCapacity = function() return p.cap or 15 end }
+    function p.inv:getParent() return p end
+    function p.inv:containsID(id)
+        for _, item in ipairs(self.items) do if item:getID() == id then return true end end
+        return false
+    end
+    function p:isDead() return self.dead end
     function p:getX() return self.x end
     function p:getY() return self.y end
     function p:getCurrentSquare() return self.sq end
@@ -306,6 +333,54 @@ local function suite()
         check("成功：安全區檢查用背包那一格與玩家", #calls("safehouse") == 1 and calls("safehouse")[1][2] == sq
             and calls("safehouse")[1][3] == chr)
     end
+
+    do
+        local bag, body, src
+        local function loot(sq)
+            bag, body, src = corpseBag(sq)
+            return { bag }
+        end
+        local menu, p = menuFor(loot, true)
+        check("屍體上的包能正常搬入時沿用原版", #menu == 0)
+        menu, p = menuFor(loot, false)
+        check("屍體上的超重收藏包可直接穿戴", #menu == 1 and menu[1].param == bag)
+        menu[1].fn(p, bag)
+        local action = calls("queue")[1][2]
+        local other = MDB_WearFromFloor:new(newPlayer(10.5, 10.5, p.sq, false), bag)
+        local child = bag.items[1]
+        check("走到屍體旁，單機動作有效", calls("walkAdj")[1][3] == body.sq and action:isValid())
+        check("從屍體原容器取回同一件包與內容物", action:complete() and not src.item and calls("transfer")[1][4] == src
+            and p.worn[bag.loc] == bag and bag.favorite and bag.items[1] == child and #bag.items == 7)
+        check("兩人同取只有一件", not other:complete() and #other.character.inv.items == 0 and #p.inv.items == 1
+            and #calls("sendAdd") == 1 and #calls("transfer") == 1)
+        menu, p = menuFor(loot, false)
+        body.sq.bodies = {}
+        menu[1].fn(p, bag)
+        check("選單開著時移走屍體就不走過去", #calls("walkAdj") == 0 and #calls("queue") == 0)
+    end
+
+    local function interrupt(reason, change)
+        local p, _, sq = scene()
+        local bag, body, src = corpseBag(sq)
+        local action = MDB_WearFromFloor:new(p, bag)
+        change(p, bag, body, src, sq)
+        env.log = {}
+        check("屍體取包拒絕：" .. reason, not action:complete() and #calls("transfer") == 0
+            and #calls("sendAdd") == 0 and #calls("wear") == 0)
+    end
+    interrupt("容器轉交給活物", function(_, _, body) body.__class = "IsoZombie" end)
+    interrupt("動物屍體", function(_, _, body) body.animal = true end)
+    interrupt("不是屍體直接容器", function(_, _, body) body.inv = {} end)
+    interrupt("同 ID 換了另一件", function(_, _, _, src) src.item = newBag(1) end)
+    interrupt("移離地圖", function(_, _, _, _, sq) sq.bodies = {} end)
+    interrupt("移除後格子已清空", function(_, _, body) body.sq = nil end)
+    interrupt("抬走後同格放回，容器相同但屍體已換", function(_, _, _, src, sq)
+        local _, nextBody = corpseBag(sq)
+        nextBody.inv, src.parent = src, nextBody
+    end)
+    interrupt("角色已死亡", function(p) p.dead = true end)
+    interrupt("物品欄已有同 ID", function(p) p.inv.items = { newBag(1) } end)
+    interrupt("安全屋禁止搜刮", function(_, _, _, _, sq) sq.safehouseDenied = true end)
 
     -- 位置上原有的背包：照穿上後的總重決定要不要讓引擎丟到腳下（引擎自己判會把舊背包算兩次）
     do
@@ -482,9 +557,18 @@ if arg and arg[1] == "--mutants" then
         { name = "不檢查車上", file = "ACT", from = "if chr:getVehicle() then return false end", to = "" },
         { name = "不檢查安全區", file = "ACT", from = "return SafeHouse.isSafehouseAllowLoot(sq, chr)", to = "return true" },
         { name = "不檢查可穿", file = "ACT", from = " or bag:canBeEquipped() == nil", to = "" },
+        { name = "不檢查屍體型別", file = "ACT", from = 'not instanceof(body, "IsoDeadBody") or ', to = 'not body or ' },
+        { name = "動物屍體也能取", file = "ACT", from = " or body:isAnimal()", to = "" },
+        { name = "不驗直接容器", file = "ACT", from = " or body:getContainer() ~= src", to = "" },
+        { name = "只驗 ID 不驗原件", file = "ACT", from = "src:getItemWithID(bag:getID()) ~= bag", to = "not src:getItemWithID(bag:getID())" },
+        { name = "允許已移除的屍體", file = "ACT", from = " or not sq:getStaticMovingObjects():contains(body)", to = "" },
+        { name = "不綁原來源", file = "ACT", from = "MDB.floorWearSource(bag) ~= source", to = "not MDB.floorWearSource(bag)" },
+        { name = "死後仍可取包", file = "ACT", from = " or chr:isDead()", to = "" },
+        { name = "撞號仍取包", file = "ACT", from = "if inv:containsID(bag:getID()) then return false end", to = "" },
+        { name = "屍體誤用地面容器", file = "ACT", from = "if bag:getWorldItem() and (not src", to = "if (not src" },
         { name = "不檢查還在那一格", file = "ACT", from = " or not sq:getWorldObjects():contains(wi)", to = "" },
-        { name = "complete 不驗", file = "ACT", from = "if not MDB.canWearFromFloor(chr, bag) then return false end", to = "" },
-        { name = "沒用地面容器", file = "ACT", from = 'if not src or src:getType() ~= "floor" then', to = "if not src then" },
+        { name = "complete 不驗", file = "ACT", from = "if not MDB.canWearFromFloor(chr, bag, self.source) then return false end", to = "" },
+        { name = "沒用地面容器", file = "ACT", from = ' or src:getType() ~= "floor"', to = "" },
         { name = "不送物品欄", file = "ACT", from = "    sendAddItemToContainer(inv, bag)\n", to = "" },
         { name = "不穿上", file = "ACT", from = "    chr:setWornItem(loc, bag, ItemContainer.floatingPointCorrection(after) > inv:getEffectiveCapacity(chr))\n", to = "" },
         { name = "原有背包交給引擎判", file = "ACT", from = "chr:setWornItem(loc, bag, ItemContainer.floatingPointCorrection(after) > inv:getEffectiveCapacity(chr))", to = "chr:setWornItem(loc, bag)" },
@@ -502,7 +586,8 @@ if arg and arg[1] == "--mutants" then
         { name = "參數名和欄位不一致", file = "ACT", from = "new(character, item)\n    local o = ISBaseTimedAction.new(self, character)\n    o.item = item",
           to = "new(character, bag)\n    local o = ISBaseTimedAction.new(self, character)\n    o.item = bag" },
         { name = "Type 不是全域名", file = "ACT", from = 'derive("MDB_WearFromFloor")', to = 'derive("MDB_FloorWear")' },
-        { name = "isValid 不看地上", file = "ACT", from = "return isClient() or self.item:getWorldItem() ~= nil", to = "return true" },
+        { name = "isValid 不看來源", file = "ACT", from = "MDB.floorWearSource(self.item) == self.source", to = "true" },
+        { name = "單機不收屍體", file = "ACT", from = "MDB.floorWearSource(self.item) == self.source", to = "self.item:getWorldItem() == self.source" },
         { name = "MP 客戶端也看地上", file = "ACT", from = "return isClient() or ", to = "return " },
         { name = "沒播翻找聲", file = "ACT", from = '    self.sound = self.character:playSound("RummageInInventory")\n', to = "" },
         { name = "停止不收聲", file = "ACT", from = "    self:stopSound()\n    ISBaseTimedAction.stop(self)", to = "    ISBaseTimedAction.stop(self)" },
@@ -513,10 +598,10 @@ if arg and arg[1] == "--mutants" then
         { name = "穿戴聲重複播", file = "ACT", from = "if not self.equipSound and ", to = "if " },
         { name = "穿戴聲太早", file = "ACT", from = "self:getJobDelta() > 0.7", to = "self:getJobDelta() > 0.4" },
         { name = "選單有空間也出現", file = "MENU", from = "\n        and not chr:getInventory():hasRoomFor(chr, item)", to = "" },
-        { name = "選單不限地上", file = "MENU", from = "item:getWorldItem() ~= nil and ", to = "" },
-        { name = "選單不限可穿", file = "MENU", from = " and item:canBeEquipped() ~= nil", to = "" },
-        { name = "選單不走過去", file = "MENU", from = "if wi and luautils.walkAdj(chr, wi:getSquare()) then", to = "if true then" },
-        { name = "選單沒重驗背包在地上", file = "MENU", from = "if wi and luautils.walkAdj", to = "if luautils.walkAdj" },
+        { name = "選單不限來源", file = "MENU", from = "MDB.floorWearSource(item) ~= nil", to = "true" },
+        { name = "選單不收屍體", file = "MENU", from = "MDB.floorWearSource(item) ~= nil", to = "MDB.floorWearSource(item) ~= nil and item:getWorldItem() ~= nil" },
+        { name = "選單不走過去", file = "MENU", from = "if source and luautils.walkAdj(chr, source:getSquare()) then", to = "if true then" },
+        { name = "選單沒重驗背包來源", file = "MENU", from = "if source and luautils.walkAdj", to = "if luautils.walkAdj" },
         { name = "選單多個選項", file = "MENU", from = "            return\n", to = "" },
         { name = "選單鍵拼錯", file = "MENU", from = 'getText("ContextMenu_MDB_WearWithContents")', to = 'getText("ContextMenu_MDB_WearWithContent")' },
         { name = "沒掛事件", file = "MENU", from = "Events.OnFillInventoryObjectContextMenu.Add(MDB.onFillFloorWearMenu)", to = "" },

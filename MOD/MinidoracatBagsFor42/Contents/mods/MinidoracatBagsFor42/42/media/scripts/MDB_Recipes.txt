@@ -68,7 +68,7 @@ module MinidoracatBags
             item 1 tags[base:sewingneedle] mode:keep flags[MayDegradeLight],
             item 2 tags[base:thread],
             item 2 [Base.FabricRoll_DenimBlack;Base.FabricRoll_DenimDarkBlue],
-            item 2 [Base.Button],
+            item 2 tags[base:button],
         }
         outputs
         {
@@ -91,7 +91,7 @@ module MinidoracatBags
             item 1 tags[base:sewingneedle] mode:keep flags[MayDegradeLight],
             item 2 tags[base:thread],
             item 2 [Base.TarpPiece],
-            item 2 [Base.Button],
+            item 2 tags[base:button],
         }
         outputs
         {
@@ -416,7 +416,7 @@ module MinidoracatBags
             item 6 tags[base:thread],
             item 6 [Base.LeatherStrips],
             item 2 [Base.Buckle],
-            item 2 [Base.Button],
+            item 2 tags[base:button],
         }
         outputs
         {

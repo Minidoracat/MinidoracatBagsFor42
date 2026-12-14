@@ -924,6 +924,13 @@ local function suite()
     end
     check("recipes: every input/output item and tag exists", refsOk)
     check("recipes: thread only as tags[base:thread] without destroy", threadOk)
+    check("recipes: Buttons and Large Bone Beads share the button tag",
+        vanillaItem("Base.Button"):hasTag("base:button") and vanillaItem("Base.BoneBead_Large"):hasTag("base:button"))
+    for _, name in ipairs({ "MDB_MakeMedicHipPouch_Navy", "MDB_MakeMedicHipPouch_Olive", "MDB_UpgradeBagTier3" }) do
+        local r = recipes[name]
+        check(name .. ": consumes 2 Buttons or Large Bone Beads",
+            hasLine(r, "item 2 tags[base:button]") and not hasLine(r, "item 2 [Base.Button]"))
+    end
     for k in pairs(MODELS) do
         local fabric = {}
         for _, s in ipairs(SKINS) do
@@ -3206,6 +3213,7 @@ if arg and arg[1] == "--mutants" then
         { name = "升級可用穿著中的背包", file = "RECIPES", from = "mode:keep flags[IsNotWorn],", to = "mode:keep," },
         { name = "OnTest 名稱拼錯", file = "RECIPES", from = "OnTest = MDB.onTestTier2,", to = "OnTest = MDB.onTestTeir2," },
         { name = "線材整捲銷毀", file = "RECIPES", from = "item 2 tags[base:thread],", to = "item 2 [Base.Thread] mode:destroy," },
+        { name = "鈕扣欄不收大骨珠", file = "RECIPES", from = "item 2 tags[base:button],", to = "item 2 [Base.Button]," },
         { name = "fileGuidTable 對不上", file = "GUIDTABLE", from = "MDB_ToolBeltPouch_Navy.xml</path>", to = "MDB_ToolBeltPouch_NavyX.xml</path>" },
         { name = "日行包手持借回原版", file = "ITEMS", from = "ReplaceInPrimaryHand = MDB_DayPack_Navy_RHand holdingbagright,", to = "ReplaceInPrimaryHand = Bag_HikingBag_RHand holdingbagright," },
         { name = "日行包地面模型沒帶 module", file = "ITEMS", from = "WorldStaticModel = MinidoracatBags.MDB_DayPack_Ground,", to = "WorldStaticModel = MDB_DayPack_Ground," },
