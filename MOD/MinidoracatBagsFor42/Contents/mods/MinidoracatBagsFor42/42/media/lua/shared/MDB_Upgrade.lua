@@ -648,7 +648,7 @@ require "TimedActions/ISClothingExtraAction"
 local createItemNew = ISClothingExtraAction.createItemNew
 function ISClothingExtraAction:createItemNew(item, newItem)
     local result = createItemNew(self, item, newItem)
-    -- RC4 缺件時回 nil；不能在呼叫前攔，42.22.2 的 complete 沒檢查回傳值就會移除原件。
+    -- 原版缺件時回 nil（ISClothingExtraAction.lua:84），complete() 收到 nil 回 false、不移除原件（:145）；照樣回 nil、不碰兩件。
     if result == nil then return nil end
     if instanceof(newItem, "InventoryContainer") then
         if item:isCustomName() then
