@@ -1,0 +1,8 @@
+gif/attach-gear.gif
+gif/upgrade-bag.gif
+gif/seven-bags.gif
+gif/floorwear-en.gif
+gif/second-satchel.gif
+gif/legacy-convert-en.gif
+gif/fanny-swap-en.gif
+en/craft-tier1-en.jpg
