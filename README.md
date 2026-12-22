@@ -2,6 +2,8 @@
 
 S.T.A.R.S. 與保護傘主題的 7 款戰術背包，能升級成強化版，並接手 Bag Upgrade Plus 存檔裡的舊背包
 
+本 MOD 是以 Capcom《惡靈古堡》為題材的非官方二次創作，與 Capcom 無關，也未經 Capcom 授權。
+
 Project Zomboid Build 42 MOD。
 
 ## 功能
